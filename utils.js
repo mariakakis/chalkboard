@@ -13,7 +13,7 @@ function calculateDaysElapsed(dateStr, isDeadline = false) {
     today.setHours(0, 0, 0, 0);
     targetDate.setHours(0, 0, 0, 0);
     const diffTime = today - targetDate;
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+    const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
     if (isDeadline) {
         return -diffDays;
     }
@@ -47,7 +47,7 @@ function getPaperDeadlineStatus(paper) {
     if (days >= 0) {
         return { text: `${days}d left`, class: days <= 3 ? 'status-red' : (days <= 7 ? 'status-yellow' : 'status-green'), days: days };
     } else {
-        return { text: `-${Math.abs(days)}d`, class: 'status-red', days: days };
+        return { text: `${Math.abs(days)}d late`, class: 'status-red', days: days };
     }
 }
 
@@ -63,4 +63,27 @@ function formatDisplayDate(dateStr) {
     } catch (e) {
         return dateStr;
     }
+}
+
+// Shorthand for creating an element; text is always inserted as plain text
+function createEl(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+}
+
+// "Jan 8", with the year only when the date is far enough away to be unclear
+function formatShortDate(dateStr) {
+    const date = new Date(dateStr + 'T00:00:00');
+    const options = { month: 'short', day: 'numeric' };
+    if (Math.abs(calculateDaysElapsed(dateStr)) > 300) options.year = 'numeric';
+    return date.toLocaleDateString(undefined, options);
+}
+
+// Local calendar date as YYYY-MM-DD
+function toDateString(date) {
+    const mm = String(date.getMonth() + 1).padStart(2, '0');
+    const dd = String(date.getDate()).padStart(2, '0');
+    return `${date.getFullYear()}-${mm}-${dd}`;
 }

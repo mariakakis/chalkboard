@@ -25,38 +25,13 @@
         <!-- Dashboard Header (merged with controls) -->
         <header class="app-header">
             <div class="header-left">
-                <h1>Paper Tracker</h1>
+                <h1 id="pageTitle">Paper Tracker</h1>
+                <p id="todayLabel" class="today-label board-controls"></p>
             </div>
 
+            <nav id="pageNav" class="page-nav board-controls" aria-label="Pages"></nav>
+
             <div class="header-right">
-                <div class="toolbar-section board-controls">
-                    <div id="modeToggle" class="mode-toggle" title="Switch between Papers and Grants mode">
-                        <span class="mode-option active" data-mode="papers">Papers</span>
-                        <span class="mode-option" data-mode="grants">Grants</span>
-                    </div>
-                    <button id="calendarViewBtn" class="action-btn secondary" title="View deadlines on a calendar">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                        Calendar
-                        <span id="deadlineCount" class="dot-badge"></span>
-                    </button>
-                    <button id="archiveBtn" class="action-btn secondary" title="View archived papers">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"></path><path d="M1 3h22v5H1z"></path><line x1="10" y1="12" x2="14" y2="12"></line></svg>
-                        Archive
-                        <span id="archiveCount" class="dot-badge"></span>
-                    </button>
-                </div>
-                <div class="toolbar-divider board-controls"></div>
-                <div class="toolbar-section board-controls">
-                    <button id="addPaperBtn" class="action-btn secondary" title="Add a new entry">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-                        <span id="addLabel">Add Paper</span>
-                    </button>
-                    <button id="sortDeadlineBtn" class="action-btn secondary" title="Sort papers by deadline">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="10" y2="6"></line><line x1="4" y1="12" x2="14" y2="12"></line><line x1="4" y1="18" x2="18" y2="18"></line></svg>
-                        Sort by Deadline
-                    </button>
-                </div>
-                <div class="toolbar-divider board-controls"></div>
                 <div class="toolbar-section">
                     <button id="themeToggle" class="icon-btn" title="Toggle Theme" aria-label="Toggle dark/light theme">
                         <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></svg>
@@ -88,6 +63,25 @@
                 </div>
             </div>
         </header>
+
+        <p id="syncNotice" class="sync-notice" role="status" hidden></p>
+
+        <!-- Page actions (hidden on the overview) -->
+        <div id="pageToolbar" class="page-toolbar board-controls">
+            <button id="addPaperBtn" class="action-btn secondary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                <span id="addLabel">Add paper</span>
+            </button>
+            <button id="sortDeadlineBtn" class="action-btn secondary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="10" y2="6"></line><line x1="4" y1="12" x2="14" y2="12"></line><line x1="4" y1="18" x2="18" y2="18"></line></svg>
+                Sort by deadline
+            </button>
+            <button id="archiveBtn" class="action-btn secondary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"></path><path d="M1 3h22v5H1z"></path><line x1="10" y1="12" x2="14" y2="12"></line></svg>
+                Archive
+                <span id="archiveCount" class="dot-badge"></span>
+            </button>
+        </div>
 
         <!-- Main Content Area -->
         <main class="board-wrapper">
@@ -167,8 +161,8 @@
                 <div class="form-body">
                     <!-- Paper Name -->
                     <div class="form-group">
-                        <label for="editPaperName">Paper Name</label>
-                        <input type="text" id="editPaperName" autocomplete="off" required placeholder="e.g. My Research Paper">
+                        <label id="paperNameLabel" for="editPaperName">Paper Name</label>
+                        <input type="text" id="editPaperName" autocomplete="off" required >
                     </div>
 
                     <!-- Deadline Date -->
@@ -201,17 +195,22 @@
         </div>
     </dialog>
 
-    <!-- Calendar Modal -->
-    <dialog id="calendarModal" class="glass-modal wide-modal">
+    <!-- Add / edit dialog for Reviews, Projects, Courses, Events and Service -->
+    <dialog id="entryModal" class="glass-modal">
         <div class="modal-content">
             <header class="modal-header">
-                <div class="modal-title-area">
-                    <span class="modal-paper-badge">Calendar</span>
-                    <h2>Paper Deadlines</h2>
-                </div>
-                <button id="closeCalendarBtn" class="close-modal-btn" aria-label="Close dialog">&times;</button>
+                <h2 id="entryModalTitle"></h2>
             </header>
-            <div id="calendarBody" class="calendar-body"></div>
+            <form id="entryForm" method="dialog">
+                <div id="entryFields" class="form-body"></div>
+                <footer class="modal-footer">
+                    <button type="button" id="entryDeleteBtn" class="modal-btn danger-outline">Delete</button>
+                    <div class="footer-right">
+                        <button type="button" id="entryCancelBtn" class="modal-btn secondary">Cancel</button>
+                        <button type="submit" class="modal-btn primary">Save</button>
+                    </div>
+                </footer>
+            </form>
         </div>
     </dialog>
 
@@ -224,8 +223,10 @@
     <script src="firebase-config.js"></script>
     <script src="utils.js"></script>
     <script src="state.js"></script>
-    <script src="calendar.js"></script>
+    <script src="date-picker.js"></script>
     <script src="ui.js"></script>
+    <script src="areas.js"></script>
+    <script src="overview.js"></script>
     <script src="app.js"></script>
 
 </body>
