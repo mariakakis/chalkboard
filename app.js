@@ -7,6 +7,7 @@ async function initApp() {
     loadTheme();
 
     readPageFromUrl();
+    setupMenu();
     window.addEventListener('pagehide', flushPendingSave);
     window.addEventListener('hashchange', () => {
         readPageFromUrl();
@@ -47,6 +48,26 @@ function readPageFromUrl() {
     const name = window.location.hash.slice(1);
     state.page = PAGES.some(p => p.key === name) ? name : 'overview';
     if (state.page === 'papers' || state.page === 'grants') state.mode = state.page;
+}
+
+// On narrow windows the page links are in a menu that this button opens
+function setupMenu() {
+    const btn = document.getElementById('menuBtn');
+    const nav = document.getElementById('pageNav');
+    const setOpen = (open) => {
+        nav.classList.toggle('is-open', open);
+        btn.setAttribute('aria-expanded', String(open));
+    };
+    btn.addEventListener('click', () => setOpen(!nav.classList.contains('is-open')));
+    document.addEventListener('click', (e) => {
+        if (!btn.contains(e.target)) setOpen(false);
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && nav.classList.contains('is-open')) {
+            setOpen(false);
+            btn.focus();
+        }
+    });
 }
 
 function closeOpenDialogs() {

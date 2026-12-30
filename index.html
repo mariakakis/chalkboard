@@ -25,7 +25,7 @@
         <!-- Dashboard Header (merged with controls) -->
         <header class="app-header">
             <div class="header-left">
-                <h1 id="pageTitle">ChalkBoard</h1>
+                <h1><a href="#overview">ChalkBoard</a></h1>
                 <p id="todayLabel" class="today-label board-controls"></p>
             </div>
 
@@ -62,12 +62,16 @@
                     </div>
                 </div>
             </div>
+            <button id="menuBtn" class="icon-btn menu-btn board-controls" aria-label="Menu" aria-expanded="false" aria-controls="pageNav">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+            </button>
         </header>
 
         <p id="syncNotice" class="sync-notice" role="status" hidden></p>
 
-        <!-- Page actions (hidden on the overview) -->
+        <!-- Page name and actions (hidden on the overview) -->
         <div id="pageToolbar" class="page-toolbar board-controls">
+            <h2 id="pageTitle"></h2>
             <button id="addPaperBtn" class="action-btn secondary">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                 <span id="addLabel">Add paper</span>
