@@ -258,6 +258,15 @@ body.light-theme .moon-icon { display: block; }
     white-space: nowrap;
 }
 
+.column-venue {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--brand-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .column-header-actions {
     display: flex;
     align-items: center;

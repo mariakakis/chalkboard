@@ -194,6 +194,11 @@ function createColumnWithSubheader(paper, pIdx) {
     headerTop.appendChild(title);
     headerTop.appendChild(headerActions);
     header.appendChild(headerTop);
+    if (paper.venue) {
+        const venue = createEl('div', 'column-venue', paper.venue);
+        venue.title = paper.venue;
+        header.appendChild(venue);
+    }
 
     const subheader = createColumnSubheader(paper);
     header.appendChild(subheader);
