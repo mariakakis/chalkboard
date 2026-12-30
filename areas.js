@@ -1,7 +1,7 @@
 /*
- * The Reviews, Projects, Courses, Events and Service pages.
+ * The Reviews, Projects, Courses, Events, Service and Students pages.
  *
- * Every page is a row of groups (a batch, project, course, event or role), each
+ * Every page is a row of groups (a batch, project, course, event, role or student), each
  * holding a list of items:
  *   group: { name, notes, items: [ ... ] }
  *   item:  { name, notes, deadline_date, done_date }
@@ -9,6 +9,8 @@
  * Reviews differ: the deadline belongs to the batch, along with your role in it.
  *   group: { ..., role: 'reviewer' | 'meta', deadline_date, find_reviewers_date }
  *   item (meta-reviewer only): { ..., reviewers_found_date, reviews_in_date }
+ * Projects, like papers, also have students: [ names ] (see students.js).
+ * Students also have a photo.
  */
 
 const AREAS = {
@@ -16,7 +18,8 @@ const AREAS = {
     projects: { group: 'Project', item: 'Item', empty: 'No projects yet', hint: 'Add a project, then list what needs doing. Deadlines are optional.' },
     courses: { group: 'Course', item: 'Item', empty: 'No courses yet', hint: 'Add a course, then list what needs doing. Deadlines are optional.' },
     events: { group: 'Event', item: 'Item', empty: 'No events yet', hint: 'Add an event, then list what needs doing. Deadlines are optional.' },
-    service: { group: 'Role', item: 'Item', empty: 'No service roles yet', hint: 'Add a role, then list what needs doing. Deadlines are optional.' }
+    service: { group: 'Role', item: 'Item', empty: 'No service roles yet', hint: 'Add a role, then list what needs doing. Deadlines are optional.' },
+    students: { group: 'Student', item: 'Task', empty: 'No students yet', hint: 'Add a student to see their papers, projects and tasks together.' }
 };
 
 // The three steps of a meta-review, and where each one's completion date is kept
@@ -48,6 +51,10 @@ function getNextDeadline(areaKey, group) {
     const dates = areaKey === 'reviews'
         ? getBatchDeadlines(group).filter(d => !d.done).map(d => d.date)
         : group.items.filter(item => !item.done_date).map(item => item.deadline_date);
+    if (areaKey === 'students') {
+        const { papers, projects } = getAssignedWork(group.name);
+        dates.push(...[...papers, ...projects].map(work => work.date));
+    }
     return dates.filter(Boolean).sort()[0] || null;
 }
 
@@ -94,6 +101,7 @@ function createGroupColumn(areaKey, group, gIdx) {
     const title = createEl('h3', '', group.name);
     title.title = group.name;
     enableInlineEdit(title, (name) => {
+        if (areaKey === 'students') renameStudent(group.name, name);
         group.name = name;
         saveAndRender();
     });
@@ -102,13 +110,14 @@ function createGroupColumn(areaKey, group, gIdx) {
     actions.appendChild(createIconButton('add-card-btn', ICONS.add, `Add ${area.item.toLowerCase()} to ${group.name}`,
         `add-${gIdx}`, () => openItemEditor(areaKey, gIdx, null)));
     actions.appendChild(createEditButton(group, `edit-${gIdx}`, () => openGroupEditor(areaKey, gIdx)));
+    if (areaKey === 'students') top.appendChild(createStudentIcon(group.name));
     top.append(title, actions);
     header.appendChild(top);
 
     if (areaKey === 'reviews') {
         header.appendChild(createEl('span', `role-tag ${isMeta(group) ? 'role-meta' : ''}`, isMeta(group) ? 'Meta-reviewer' : 'Reviewer'));
         getBatchDeadlines(group).forEach(d => header.appendChild(createBatchDeadline(group, d, gIdx)));
-    } else {
+    } else if (areaKey !== 'students') {
         const next = getNextDeadline(areaKey, group);
         const text = next ? `Next: ${formatShortDate(next)}`
             : group.items.length === 0 ? 'Nothing added yet'
@@ -118,9 +127,13 @@ function createGroupColumn(areaKey, group, gIdx) {
         line.appendChild(createEl('span', 'card-date', text));
         header.appendChild(line);
     }
+    const icons = areaKey === 'projects' && createStudentIcons(group);
+    if (icons) header.appendChild(icons);
 
     const cards = createEl('div', 'column-cards');
-    group.items.forEach((item, iIdx) => cards.appendChild(createItemCard(areaKey, group, item, gIdx, iIdx)));
+    const itemCards = group.items.map((item, iIdx) => createItemCard(areaKey, group, item, gIdx, iIdx));
+    if (areaKey === 'students') renderStudentCards(cards, group, itemCards);
+    else cards.append(...itemCards);
     column.append(header, cards);
     makeColumnDraggable(column, header, gIdx);
     return column;
@@ -234,6 +247,7 @@ function setupEntryModal() {
         e.preventDefault();
         const values = {};
         new FormData(e.target).forEach((value, name) => { values[name] = value.trim() || null; });
+        if (values.students) values.students = JSON.parse(values.students);
         if (!values.name) {
             document.getElementById('entry-name').focus();
             return;
@@ -244,7 +258,7 @@ function setupEntryModal() {
     });
 }
 
-// fields: [{ name, label, type: 'text' | 'date' | 'notes' | 'role', value }]
+// fields: [{ name, label, type: 'text' | 'date' | 'notes' | 'role' | 'students' | 'photo', value }]
 function openEntryDialog(title, fields, onSave, onDelete) {
     entryDialog = { onSave, onDelete };
     document.getElementById('entryModalTitle').textContent = title;
@@ -263,6 +277,14 @@ function createField(field) {
     label.htmlFor = `entry-${field.name}`;
     if (field.type === 'date') {
         wrap.append(label, createDateField(`entry-${field.name}`, field.name, field.value));
+        return wrap;
+    }
+    if (field.type === 'photo') {
+        wrap.append(label, createPhotoField(`entry-${field.name}`, field.name, field.value));
+        return wrap;
+    }
+    if (field.type === 'students') {
+        wrap.append(label, createStudentsField(`entry-${field.name}`, field.name, field.value));
         return wrap;
     }
     const input = document.createElement(field.type === 'notes' ? 'textarea' : field.type === 'role' ? 'select' : 'input');
@@ -294,14 +316,23 @@ function openGroupEditor(areaKey, gIdx) {
             { name: 'deadline_date', label: 'Deadline', type: 'date', value: group.deadline_date }
         );
     }
+    if (areaKey === 'students') {
+        fields.push({ name: 'photo', label: 'Photo (optional)', type: 'photo', value: group.photo });
+    }
+    if (areaKey === 'projects') {
+        fields.push({ name: 'students', label: 'Students', type: 'students', value: group.students });
+    }
     fields.push({ name: 'notes', label: 'Notes', type: 'notes', value: group.notes });
 
     openEntryDialog(isNew ? `New ${area.group.toLowerCase()}` : `Edit ${group.name}`, fields, (values) => {
+        if (areaKey === 'students' && !isNew) renameStudent(group.name, values.name);
         Object.assign(group, values);
         if (isNew) state[areaKey].push(group);
     }, isNew ? null : () => {
         showConfirmation(`Delete ${area.group.toLowerCase()}?`,
-            `Are you sure you want to delete "${group.name}" and everything in it? This cannot be undone.`,
+            areaKey === 'students'
+                ? `Are you sure you want to delete "${group.name}" and their tasks? Their papers and projects stay. This cannot be undone.`
+                : `Are you sure you want to delete "${group.name}" and everything in it? This cannot be undone.`,
             () => {
                 state[areaKey] = state[areaKey].filter(g => g !== group);
                 saveAndRender();

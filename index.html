@@ -150,40 +150,6 @@
         </div>
     </dialog>
 
-    <!-- Edit Paper Details / Deadline Modal -->
-    <dialog id="paperModal" class="glass-modal">
-        <div class="modal-content">
-            <header class="modal-header">
-                <div class="modal-title-area">
-                    <h2 id="paperModalTitle">New Paper</h2>
-                </div>
-            </header>
-            <form id="paperModalForm" method="dialog">
-                <div class="form-body">
-                    <!-- Paper Name -->
-                    <div class="form-group">
-                        <label id="paperNameLabel" for="editPaperName">Paper Name</label>
-                        <input type="text" id="editPaperName" autocomplete="off" required >
-                    </div>
-
-                    <!-- Deadline Date -->
-                    <div class="form-group">
-                        <label for="editPaperDeadlineDate">Submission Deadline</label>
-                        <div id="paperDeadlineField"></div>
-                    </div>
-
-                </div>
-
-                <footer class="modal-footer">
-                    <div class="footer-right">
-                        <button type="button" id="cancelPaperModalBtn" class="modal-btn secondary">Cancel</button>
-                        <button type="submit" id="savePaperModalBtn" class="modal-btn primary">Save Changes</button>
-                    </div>
-                </footer>
-            </form>
-        </div>
-    </dialog>
-
     <!-- Confirmation Dialog -->
     <dialog id="confirmDialog" class="glass-modal small-modal">
         <div class="modal-content">
@@ -196,7 +162,7 @@
         </div>
     </dialog>
 
-    <!-- Add / edit dialog for Reviews, Projects, Courses, Events and Service -->
+    <!-- Add / edit dialog for everything except the sections of a paper or grant -->
     <dialog id="entryModal" class="glass-modal">
         <div class="modal-content">
             <header class="modal-header">
@@ -229,6 +195,7 @@
     <script src="column-drag.js"></script>
     <script src="ui.js"></script>
     <script src="areas.js"></script>
+    <script src="students.js"></script>
     <script src="overview.js"></script>
     <script src="app.js"></script>
 

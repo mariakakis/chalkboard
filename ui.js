@@ -1,5 +1,3 @@
-let editingPaperIndex = null;
-
 const ICONS = {
     edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>',
     archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"></path><path d="M1 3h22v5H1z"></path><line x1="10" y1="12" x2="14" y2="12"></line></svg>',
@@ -15,7 +13,8 @@ const PAGES = [
     { key: 'projects', title: 'Projects', add: 'Add project' },
     { key: 'courses', title: 'Courses', add: 'Add course' },
     { key: 'events', title: 'Events', add: 'Add event' },
-    { key: 'service', title: 'Service', add: 'Add role' }
+    { key: 'service', title: 'Service', add: 'Add role' },
+    { key: 'students', title: 'Students', add: 'Add student' }
 ];
 
 let renderedPage = null;
@@ -67,7 +66,7 @@ function showLinkedEntry(container) {
     history.replaceState(null, '', `#${state.page}`); // positions change, so don't keep them
 
     const column = container.querySelectorAll('.board-column')[groupIndex];
-    const card = column && column.querySelectorAll('.kanban-card')[itemIndex];
+    const card = column && column.querySelectorAll('.kanban-card:not(.assigned-card)')[itemIndex];
     const el = card || column;
     if (!el) return;
     if (card) card.scrollIntoView({ block: 'center', inline: 'center' });
@@ -81,7 +80,7 @@ function renderHeader() {
     const page = PAGES.find(p => p.key === state.page);
     const signedIn = Boolean(state.currentUser);
     document.getElementById('pageTitle').textContent = page.title;
-    document.title = signedIn && state.page !== 'overview' ? `${page.title} · ChalkBoard` : 'ChalkBoard';
+    document.title = signedIn && state.page !== 'overview' ? `ChalkBoard · ${page.title}` : 'ChalkBoard';
     document.getElementById('todayLabel').textContent =
         new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
@@ -198,6 +197,8 @@ function createColumnWithSubheader(paper, pIdx) {
 
     const subheader = createColumnSubheader(paper);
     header.appendChild(subheader);
+    const icons = state.mode === 'papers' && createStudentIcons(paper);
+    if (icons) header.appendChild(icons);
 
     return header;
 }
@@ -206,7 +207,8 @@ function createPaperNoteButton(pIdx) {
     const paper = getItems()[pIdx];
     const btn = document.createElement('button');
     btn.className = 'card-action-btn note-btn';
-    btn.title = paper.notes || 'Paper notes';
+    btn.title = paper.notes || `Edit ${paper.name}`;
+    btn.setAttribute('aria-label', `Edit ${paper.name}`);
     btn.innerHTML = ICONS.edit;
     if (paper.notes) {
         const badge = document.createElement('span');
@@ -215,7 +217,7 @@ function createPaperNoteButton(pIdx) {
     }
     btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        openPaperNoteEditor(pIdx);
+        openPaperEditor(pIdx);
     });
     return btn;
 }
@@ -603,25 +605,6 @@ function openNoteEditor(pIdx, sIdx) {
     );
 }
 
-function openPaperNoteEditor(pIdx) {
-    const paper = getItems()[pIdx];
-    const titleText = `Notes: ${paper.name}`;
-    createNoteEditorOverlay(
-        titleText,
-        paper.notes,
-        'Add a note about this paper...',
-        (val) => {
-            paper.notes = val;
-            saveToLocalStorage();
-            renderDashboard();
-        },
-        () => {
-            triggerDeletePaperConfirmation(pIdx);
-            renderDashboard();
-        }
-    );
-}
-
 function openCardEditor(pIdx, sIdx) {
     editingCard.paperIndex = pIdx;
     editingCard.sectionIndex = sIdx;
@@ -666,36 +649,26 @@ function saveCardEdits() {
     document.getElementById('cardModal').close();
 }
 
-function savePaperEdits() {
-    const name = document.getElementById('editPaperName').value.trim();
-    const deadline = document.getElementById('editPaperDeadlineDate-value').value || null;
+// Add a paper or grant (pIdx is null) or edit one
+function openPaperEditor(pIdx) {
+    const kind = state.mode === 'grants' ? 'Grant' : 'Paper';
+    const isNew = pIdx === null;
+    const paper = isNew ? { name: '', sections: [] } : getItems()[pIdx];
+    const fields = [
+        { name: 'name', label: `${kind} name`, type: 'text', value: paper.name },
+        { name: 'deadline_date', label: 'Submission deadline', type: 'date', value: paper.deadline_date }
+    ];
+    if (kind === 'Paper') fields.push({ name: 'students', label: 'Students', type: 'students', value: paper.students });
+    fields.push({ name: 'notes', label: 'Notes', type: 'notes', value: paper.notes });
 
-    if (editingPaperIndex === null) {
-        getItems().push({
-            name,
-            deadline_date: deadline,
-            sections: []
-        });
-    } else {
-        const paper = getItems()[editingPaperIndex];
-        paper.name = name;
-        paper.deadline_date = deadline;
-    }
-
-    saveToLocalStorage();
-    renderDashboard();
-    document.getElementById('paperModal').close();
+    openEntryDialog(isNew ? `New ${kind.toLowerCase()}` : `Edit ${paper.name}`, fields, (values) => {
+        Object.assign(paper, values);
+        if (isNew) getItems().push(paper);
+    }, isNew ? null : () => triggerDeletePaperConfirmation(pIdx));
 }
 
 function addNewPaper() {
-    editingPaperIndex = null;
-    const kind = state.mode === 'grants' ? 'Grant' : 'Paper';
-    document.getElementById('paperModalTitle').textContent = `New ${kind}`;
-    document.getElementById('paperNameLabel').textContent = `${kind} Name`;
-    document.getElementById('editPaperName').value = '';
-    document.getElementById('paperDeadlineField').replaceChildren(
-        createDateField('editPaperDeadlineDate', 'deadline_date', null));
-    document.getElementById('paperModal').showModal();
+    openPaperEditor(null);
 }
 
 function quickReviewToday(pIdx, sIdx, btnEl) {
@@ -736,10 +709,8 @@ function triggerDeletePaperConfirmation(pIdx) {
     if (pIdx === null) return;
     const paperName = getItems()[pIdx].name;
 
-    document.getElementById('paperModal').close();
-
     showConfirmation(
-        'Delete Paper?',
+        state.mode === 'grants' ? 'Delete Grant?' : 'Delete Paper?',
         `Are you sure you want to delete "${paperName}" and all its sections? This cannot be undone.`,
         () => {
             getItems().splice(pIdx, 1);

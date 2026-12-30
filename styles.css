@@ -1642,6 +1642,209 @@ button:focus-visible {
     color: var(--text-inverse);
 }
 
+/* ── Students ────────────────────────────────────────────────────── */
+
+/* A student's header has no line below the name */
+.column-header-top:last-child {
+    padding-bottom: 0.6rem;
+}
+
+.student-icons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    padding-bottom: 0.5rem;
+}
+
+.student-chip {
+    max-width: 100%;
+    padding: 0.12rem 0.55rem;
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+    color: var(--text-secondary);
+    background: var(--brand-primary-glow);
+    border: 1px solid var(--border-glow);
+    border-radius: 999px;
+}
+
+.student-icon {
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    font-size: 0.65rem;
+    font-weight: 600;
+    line-height: 1;
+    object-fit: cover;
+    color: var(--text-secondary);
+    background: var(--brand-primary-glow);
+    border: 1px solid var(--border-glow);
+    border-radius: 50%;
+}
+
+.student-icon[hidden] {
+    display: none;
+}
+
+.photo-field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.photo-field .student-icon {
+    width: 56px;
+    height: 56px;
+}
+
+.photo-error {
+    flex-basis: 100%;
+    font-size: 0.8rem;
+    color: hsl(var(--color-red-h), 75%, 60%);
+}
+
+.photo-error:empty {
+    display: none;
+}
+
+button.student-chip {
+    cursor: pointer;
+}
+
+button.student-chip:hover {
+    color: var(--text-primary);
+}
+
+.card-section-title {
+    margin: 0.25rem 0.1rem -0.15rem;
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.card-section-title:first-child {
+    margin-top: 0;
+}
+
+.assigned-card {
+    cursor: pointer;
+    text-decoration: none;
+    color: inherit;
+}
+
+.assigned-card-arrow {
+    padding: 0 0.3rem;
+    color: var(--text-secondary);
+}
+
+.students-control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.45rem 0.6rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+}
+
+.students-toggle {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    min-width: 2rem;
+    min-height: 1.6rem;
+    padding: 0 0.3rem;
+    font: inherit;
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+    background: none;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+.students-toggle::after {
+    content: '';
+    width: 0.45rem;
+    height: 0.45rem;
+    margin: -0.2rem 0.2rem 0 auto;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+}
+
+.students-toggle[aria-expanded="true"]::after {
+    margin-top: 0.2rem;
+    transform: rotate(225deg);
+}
+
+.students-menu {
+    margin-top: 0.35rem;
+    padding: 0.35rem;
+    border: 1px solid var(--border-glow);
+    border-radius: var(--radius-md);
+}
+
+.students-options {
+    max-height: 13rem;
+    overflow-y: auto;
+}
+
+.form-group label.students-option {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.4rem 0.5rem;
+    font-size: 0.88rem;
+    font-weight: 400;
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--text-primary);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+.form-group label.students-option:hover,
+.form-group label.students-option:has(:checked) {
+    background: var(--brand-primary-glow);
+}
+
+.students-option input {
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--brand-primary);
+}
+
+.students-option span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.students-option .students-option-note {
+    flex-shrink: 0;
+    margin-left: auto;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.students-other {
+    display: flex;
+    gap: 0.4rem;
+    padding: 0.4rem 0.2rem 0.1rem;
+}
+
+.students-other input {
+    flex: 1;
+    min-width: 0;
+}
+
 /* Flashes the entry that was opened from the overview */
 .is-linked {
     outline: none;
@@ -1882,6 +2085,21 @@ button:focus-visible {
     color: var(--text-primary);
 }
 
+.overview-block .student-icon {
+    width: 22px;
+    height: 22px;
+    font-size: 0.58rem;
+}
+
+.overview-block strong .student-icon {
+    margin-right: 0.35rem;
+    vertical-align: middle;
+}
+
+.overview-block .student-icons {
+    padding: 0.3rem 0 0;
+}
+
 .overview-block-date {
     display: block;
     font-weight: 600;
@@ -1900,13 +2118,13 @@ body.light-theme .status-gray { color: hsl(var(--color-gray-h), 20%, 35%); }
 
 /* ── Narrow windows ──────────────────────────────────────────────── */
 
-@media (max-width: 1280px) {
+@media (max-width: 1370px) {
     .today-label {
         display: none;
     }
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1190px) {
     .menu-btn {
         display: grid;
     }

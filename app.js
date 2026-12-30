@@ -209,13 +209,6 @@ function setupEventListeners() {
 
     setupEntryModal();
 
-    const paperModal = document.getElementById('paperModal');
-    document.getElementById('cancelPaperModalBtn').addEventListener('click', () => paperModal.close());
-    document.getElementById('paperModalForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        savePaperEdits();
-    });
-
     const modal = document.getElementById('cardModal');
     modal.addEventListener('close', () => {
         editingCard.isNew = false;

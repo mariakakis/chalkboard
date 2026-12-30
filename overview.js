@@ -13,7 +13,8 @@ const OVERVIEW_ROWS = [
     { key: 'projects', title: 'Projects' },
     { key: 'courses', title: 'Courses' },
     { key: 'events', title: 'Conference Events' },
-    { key: 'service', title: 'Departmental Service' }
+    { key: 'service', title: 'Departmental Service' },
+    { key: 'students', title: 'Students', hideCount: true } // their tasks; papers and projects have rows above
 ];
 
 // Columns as { unit, label, title, start, end }, where end is the day after the last one
@@ -50,11 +51,11 @@ function getOverviewColumns(today = new Date()) {
     return columns;
 }
 
-// Blocks for one row, as { name, date, detail, done, entry }, where entry is the
-// position of the group, and of the item in it if the block stands for one item
+// Blocks for one row, as { name, date, detail, done, entry, students }, where entry is
+// the position of the group, and of the item in it if the block stands for one item
 function getOverviewBlocks(key) {
     if (key === 'papers' || key === 'grants') {
-        return state[key].map((p, i) => ({ name: p.name, date: p.deadline_date, entry: [i] })).filter(b => b.date);
+        return state[key].map((p, i) => ({ name: p.name, date: p.deadline_date, entry: [i], students: p.students })).filter(b => b.date);
     }
 
     if (key === 'reviews') {
@@ -70,7 +71,7 @@ function getOverviewBlocks(key) {
     }
 
     return state[key].flatMap((group, i) => group.items
-        .map((item, j) => ({ name: group.name, date: item.deadline_date, detail: item.name, done: Boolean(item.done_date), entry: [i, j] }))
+        .map((item, j) => ({ name: group.name, date: item.deadline_date, detail: item.name, done: Boolean(item.done_date), entry: [i, j], students: group.students }))
         .filter(b => b.date && !b.done));
 }
 
@@ -117,7 +118,8 @@ function createOverviewRow(row, columns) {
     th.scope = 'row';
     const link = createEl('a', 'overview-row-title');
     link.href = `#${row.key}`;
-    link.append(createEl('span', '', row.title), createEl('span', 'overview-count', getOverviewCount(row.key)));
+    link.appendChild(createEl('span', '', row.title));
+    if (!row.hideCount) link.appendChild(createEl('span', 'overview-count', getOverviewCount(row.key)));
     th.appendChild(link);
     tr.appendChild(th);
 
@@ -142,7 +144,11 @@ function createOverviewBlock(pageKey, block) {
     el.href = `#${[pageKey, ...block.entry].join('/')}`;
     el.title = block.done ? 'All done' : status.text;
     const date = formatShortDate(block.date) + (status.days < 0 && !block.done ? ` (${status.text})` : '');
-    el.append(createEl('strong', '', block.name), createEl('span', 'overview-block-date', date));
+    const name = createEl('strong', '', block.name);
+    if (pageKey === 'students') name.prepend(createStudentIcon(block.name));
+    el.append(name, createEl('span', 'overview-block-date', date));
     if (block.detail) el.appendChild(createEl('span', 'overview-block-detail', block.detail));
+    const icons = createStudentIcons(block);
+    if (icons) el.appendChild(icons);
     return el;
 }
