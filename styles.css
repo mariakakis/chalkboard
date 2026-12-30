@@ -1642,6 +1642,24 @@ button:focus-visible {
     color: var(--text-inverse);
 }
 
+/* Flashes the entry that was opened from the overview */
+.is-linked {
+    outline: none;
+    animation: linkedEntry 2.5s ease-out;
+}
+
+@keyframes linkedEntry {
+    from, 60% {
+        outline: 2px solid var(--brand-primary);
+        outline-offset: -2px;
+        background-color: var(--brand-primary-glow);
+    }
+    to {
+        outline: 2px solid transparent;
+        outline-offset: -2px;
+    }
+}
+
 .role-tag {
     align-self: flex-start;
     margin-block: 0.15rem 0.25rem;

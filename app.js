@@ -12,8 +12,12 @@ async function initApp() {
     window.addEventListener('hashchange', () => {
         readPageFromUrl();
         closeOpenDialogs();
-        renderDashboard();
         window.scrollTo(0, 0);
+        renderDashboard();
+    });
+    // A copy left open overnight should not keep showing yesterday's day counts
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && state.loaded && renderedDay !== getTodayString() && !isEditing()) renderDashboard();
     });
 
     // Initialize Firebase and observe Auth state
@@ -43,9 +47,11 @@ async function initApp() {
     }
 }
 
-// The page is kept in the address (#papers, #reviews, ...) so links and Back work
+// The page is kept in the address (#papers, #reviews, ...) so links and Back work.
+// Overview blocks add the entry they stand for, as in #projects/0/2.
 function readPageFromUrl() {
-    const name = window.location.hash.slice(1);
+    const [name, ...entry] = window.location.hash.slice(1).split('/');
+    state.linkedEntry = entry.length ? entry.map(Number) : null;
     state.page = PAGES.some(p => p.key === name) ? name : 'overview';
     if (state.page === 'papers' || state.page === 'grants') state.mode = state.page;
 }

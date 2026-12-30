@@ -10,6 +10,7 @@ let state = {
     service: [],
     theme: 'dark',
     page: 'overview',
+    linkedEntry: null, // [group, item] to show after following a link from the overview
     mode: 'papers',   // which of papers/grants the section board is showing
     loaded: false,
     currentUser: null
@@ -56,20 +57,19 @@ function setArchivedItems(val) {
 
 // ── Persistence: user-scoped localStorage + Firestore ────────────
 
-function getTrackerData() {
-    const data = {};
-    ALL_DOCS.forEach(key => { data[key] = state[key]; });
-    return data;
-}
-
 function clearTrackerData() {
     ALL_DOCS.forEach(key => { state[key] = []; });
     state.loaded = false;
 }
 
+// Next to each list, keep the version last seen in the cloud. If they differ, the
+// list holds changes that were never uploaded, and the next load can add them.
 function writeLocalCache(uid) {
     ALL_DOCS.filter(key => !blockedDocs.has(key)).forEach(key => {
-        localStorage.setItem(`${LOCAL_KEYS[key]}_${uid}`, JSON.stringify(state[key]));
+        const name = `${LOCAL_KEYS[key]}_${uid}`;
+        localStorage.setItem(name, JSON.stringify(state[key]));
+        if (syncedJson[key]) localStorage.setItem(`${name}_synced`, syncedJson[key]);
+        else localStorage.removeItem(`${name}_synced`);
     });
 }
 
@@ -79,11 +79,10 @@ function saveToLocalStorage() {
         return;
     }
 
-    const uid = state.currentUser.uid;
-    writeLocalCache(uid);
+    writeLocalCache(state.currentUser.uid);
 
     // Also persist to Firestore (debounced for current user)
-    saveAllToFirestore(getTrackerData(), uid);
+    scheduleSave();
 }
 
 function showConfirmation(title, message, callback) {
@@ -113,47 +112,52 @@ async function loadAllData() {
 
     // Data saved before accounts existed belongs to whoever has no papers or grants yet
     const isNewAccount = CORE_DOCS.every(key => docs[key] === null);
-    let missing = false;
 
     ALL_DOCS.forEach(key => {
+        const name = `${LOCAL_KEYS[key]}_${uid}`;
+        let local = parseList(localStorage.getItem(name));
+        const synced = parseList(localStorage.getItem(`${name}_synced`));
+
         if (Array.isArray(docs[key])) {
-            state[key] = docs[key];
-            syncedJson[key] = JSON.stringify(docs[key]);
+            // Add anything changed here that never reached the account
+            const unsent = local && synced && !isSame(local, synced);
+            state[key] = unsent ? mergeLists(synced, local, docs[key]) : docs[key];
+            syncedJson[key] = toJson(docs[key]);
             return;
         }
 
         // Not in the cloud, or could not be read
-        const couldNotRead = failed.includes(key);
-        let local = parseList(localStorage.getItem(`${LOCAL_KEYS[key]}_${uid}`));
         if (!local && isNewAccount && CORE_DOCS.includes(key)) {
             local = parseList(localStorage.getItem(LOCAL_KEYS[key]));
         }
         state[key] = local || [];
 
-        if (couldNotRead) {
-            syncedJson[key] = JSON.stringify(state[key]);
+        if (failed.includes(key)) {
+            syncedJson[key] = toJson(synced || state[key]);
+            if (denied.includes(key)) deniedDocs.add(key);
             // With no copy here either, an edit would replace whatever is in the cloud
-            if (!local && !denied.includes(key)) { blockedDocs.add(key); missing = true; }
-        } else if (!local) {
-            syncedJson[key] = '[]';
+            else if (!local) blockedDocs.add(key);
+            else staleDocs.add(key);
         }
     });
 
     state.loaded = true;
     writeLocalCache(uid);
-    if (denied.length) {
-        showSyncNotice(RULES_NOTICE);
-    } else if (failed.length) {
-        showSyncNotice(missing
-            ? 'Some of your saved data could not be loaded. Reload the page before making changes.'
-            : 'Could not reach your account, so this is the copy saved in this browser.');
-    } else {
-        showSyncNotice('');
-        saveAllToFirestore(getTrackerData(), uid); // uploads anything that was only stored here
-    }
+    updateSyncNotice();
+    scheduleSave(); // uploads anything that was only stored here
+    listenForChanges(uid);
 }
 
 const RULES_NOTICE = 'Your Firebase security rules are blocking some pages, so their changes are only saved in this browser.';
+
+function updateSyncNotice() {
+    showSyncNotice(
+        deniedDocs.size ? RULES_NOTICE
+        : blockedDocs.size ? 'Some of your saved data could not be loaded. Reload the page before making changes.'
+        : saveFailed ? 'Your latest changes are saved in this browser, but could not be saved to your account.'
+        : staleDocs.size ? 'Could not reach your account, so this is the copy saved in this browser.'
+        : '');
+}
 
 // A strip at the top of the page for load and save problems; empty text hides it
 function showSyncNotice(text) {

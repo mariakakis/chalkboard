@@ -19,6 +19,7 @@ const PAGES = [
 ];
 
 let renderedPage = null;
+let renderedDay = null;
 
 function renderDashboard() {
     const container = document.getElementById('boardContainer');
@@ -31,6 +32,7 @@ function renderDashboard() {
     const active = document.activeElement;
     const focusKey = samePage && active && container.contains(active) ? active.dataset.focusKey : null;
     renderedPage = state.page;
+    renderedDay = getTodayString();
 
     container.innerHTML = '';
     container.className = state.page === 'overview' ? 'overview-layout' : 'board-grid paper-columns-layout';
@@ -55,6 +57,24 @@ function renderDashboard() {
         const el = [...container.querySelectorAll('[data-focus-key]')].find(e => e.dataset.focusKey === focusKey);
         if (el) el.focus({ preventScroll: true });
     }
+    if (state.linkedEntry) showLinkedEntry(container);
+}
+
+// Scroll to the paper, batch or item that an overview block stands for and flash it
+function showLinkedEntry(container) {
+    const [groupIndex, itemIndex] = state.linkedEntry;
+    state.linkedEntry = null;
+    history.replaceState(null, '', `#${state.page}`); // positions change, so don't keep them
+
+    const column = container.querySelectorAll('.board-column')[groupIndex];
+    const card = column && column.querySelectorAll('.kanban-card')[itemIndex];
+    const el = card || column;
+    if (!el) return;
+    if (card) card.scrollIntoView({ block: 'center', inline: 'center' });
+    else column.querySelector('.column-header').scrollIntoView({ block: 'nearest', inline: 'center' });
+    el.classList.add('is-linked');
+    el.tabIndex = -1;
+    el.focus({ preventScroll: true });
 }
 
 function renderHeader() {

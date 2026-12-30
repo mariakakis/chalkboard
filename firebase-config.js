@@ -124,76 +124,123 @@ async function loadAllFromFirestore(userId) {
 
 // ── Write to Firestore (debounced, scoped by userId) ──────────────
 let saveTimer = null;
-let pendingSave = null;
+let saving = Promise.resolve();  // settles when every save so far has finished
+let saveFailed = false;
+let stopListening = [];
 let syncedJson = {};          // last content known to match the cloud, per document
-let blockedDocs = new Set();  // documents that must not be written (see loadAllData)
+let blockedDocs = new Set();  // could not be loaded and no copy here, so must not be written
+let staleDocs = new Set();    // could not be loaded; showing this browser's copy
+let deniedDocs = new Set();   // refused by the security rules
 const SAVE_DEBOUNCE_MS = 1000;
+const SAVE_RETRY_MS = 15000;
 
 function resetSyncState() {
-    if (saveTimer) clearTimeout(saveTimer);
+    clearTimeout(saveTimer);
+    clearTimeout(arrivedTimer);
+    stopListening.forEach(stop => stop());
+    stopListening = [];
     saveTimer = null;
-    pendingSave = null;
+    saveFailed = false;
+    arrivedDocs = {};
     syncedJson = {};
     blockedDocs = new Set();
+    staleDocs = new Set();
+    deniedDocs = new Set();
 }
 
-function saveAllToFirestore(data, userId) {
-    if (!firebaseReady || !db || !userId) {
-        console.warn('[Firebase] Not ready or missing userId, skipping Firestore save');
-        return;
-    }
+function hasUnsavedChanges(key) {
+    return !blockedDocs.has(key) && toJson(state[key]) !== (syncedJson[key] ?? '[]');
+}
 
-    if (saveTimer) clearTimeout(saveTimer);
-    pendingSave = () => _doFirestoreSave(data, userId);
-    saveTimer = setTimeout(flushPendingSave, SAVE_DEBOUNCE_MS);
+function scheduleSave(delay = SAVE_DEBOUNCE_MS) {
+    if (!firebaseReady || !db) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushPendingSave, delay);
 }
 
 // Write any waiting changes now, e.g. before signing out or leaving the page
-async function flushPendingSave() {
-    if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = null;
-    const save = pendingSave;
-    pendingSave = null;
-    if (save) await save();
+function flushPendingSave() {
+    if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        saving = saving.then(saveChanges);
+    }
+    return saving;
 }
 
-async function _doFirestoreSave(data, userId) {
-    // Only write documents that changed since they were last loaded or saved
-    const json = {};
-    ALL_DOCS.forEach(key => { json[key] = JSON.stringify(data[key] || []); });
-    const changed = key => !blockedDocs.has(key) && json[key] !== syncedJson[key];
+async function saveChanges() {
+    if (!state.currentUser || !state.loaded) return;
+    const { uid } = state.currentUser;
 
-    const writes = [];
-    const core = CORE_DOCS.filter(changed);
+    // Only write documents that changed since they were last loaded or saved
+    const writes = AREA_DOCS.filter(hasUnsavedChanges).map(key => [key]);
+    const core = CORE_DOCS.filter(hasUnsavedChanges);
     if (core.length) writes.push(core);
-    AREA_DOCS.filter(changed).forEach(key => writes.push([key]));
     if (!writes.length) return;
 
     const sync = syncedJson;
-    let failure = null;
+    let failed = false;
     await Promise.all(writes.map(async (keys) => {
         try {
-            const batch = db.batch();
-            keys.forEach(key => {
-                batch.set(trackerCollection(userId).doc(key), { items: JSON.parse(json[key]) });
-            });
-            await batch.commit();
-            keys.forEach(key => { sync[key] = json[key]; });
+            await saveDocs(uid, keys);
+            if (sync === syncedJson) keys.forEach(key => deniedDocs.delete(key));
         } catch (e) {
             console.error(`[Firebase] Failed to save ${keys.join(', ')}:`, e);
-            failure = e;
+            if (sync !== syncedJson) return;
+            if (e.code === 'permission-denied') keys.forEach(key => deniedDocs.add(key));
+            else failed = true;
         }
     }));
 
     if (sync !== syncedJson) return; // signed out or switched user meanwhile
-    if (failure) {
-        showSyncNotice(failure.code === 'permission-denied'
-            ? RULES_NOTICE
-            : 'Your latest changes are saved in this browser, but could not be saved to your account.');
-    } else if (!blockedDocs.size) {
-        showSyncNotice('');
+    saveFailed = failed;
+    if (failed && !saveTimer) scheduleSave(SAVE_RETRY_MS);
+    updateSyncNotice();
+    if (!failed) saveUserProfile(uid);
+}
+
+// Writes the given documents together, unless one of them was changed elsewhere
+// since we last saw it. Those changes are taken in first, then saved with ours.
+async function saveDocs(uid, keys) {
+    const sync = syncedJson;
+    const json = {};
+    const base = {};
+    keys.forEach(key => {
+        json[key] = toJson(state[key]);
+        base[key] = sync[key];
+    });
+
+    const newer = await db.runTransaction(async (transaction) => {
+        const found = {};
+        for (const key of keys) {
+            const snap = await transaction.get(trackerCollection(uid).doc(key));
+            const items = snap.exists ? (snap.data().items || []) : null;
+            if (items && toJson(items) !== base[key]) found[key] = items;
+        }
+        if (Object.keys(found).length) return found;
+        keys.forEach(key => transaction.set(trackerCollection(uid).doc(key), { items: JSON.parse(json[key]) }));
+        return null;
+    });
+
+    if (sync !== syncedJson) return;
+    if (newer) {
+        receiveCloudDocs(newer); // also schedules the next save
+        return;
     }
-    saveUserProfile(userId);
+    keys.forEach(key => { if (sync[key] === base[key]) sync[key] = json[key]; });
+    writeLocalCache(uid);
+}
+
+// ── Live updates ─────────────────────────────────────────────────
+// Passes on changes made in other open copies of the site as they happen
+function listenForChanges(uid) {
+    // Metadata changes tell us when a document is confirmed missing, not just unreachable
+    const options = { includeMetadataChanges: true };
+    stopListening = ALL_DOCS.filter(key => !deniedDocs.has(key)).map(key =>
+        trackerCollection(uid).doc(key).onSnapshot(options, (snap) => {
+            if (snap.exists) receiveCloudDocs({ [key]: snap.data().items || [] });
+            else if (!snap.metadata.fromCache) receiveCloudDocs({ [key]: null });
+        }, (e) => console.error(`[Firebase] Stopped receiving changes to "${key}":`, e)));
 }
 
 async function saveUserProfile(userId) {

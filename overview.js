@@ -50,27 +50,28 @@ function getOverviewColumns(today = new Date()) {
     return columns;
 }
 
-// Blocks for one row, as { name, date, detail, done }
+// Blocks for one row, as { name, date, detail, done, entry }, where entry is the
+// position of the group, and of the item in it if the block stands for one item
 function getOverviewBlocks(key) {
     if (key === 'papers' || key === 'grants') {
-        return state[key].filter(p => p.deadline_date).map(p => ({ name: p.name, date: p.deadline_date }));
+        return state[key].map((p, i) => ({ name: p.name, date: p.deadline_date, entry: [i] })).filter(b => b.date);
     }
 
     if (key === 'reviews') {
-        return state.reviews.flatMap(group => getBatchDeadlines(group).filter(d => d.date).map(d => {
+        return state.reviews.flatMap((group, i) => getBatchDeadlines(group).filter(d => d.date).map(d => {
             const done = group.items.filter(item => item[d.step]).length;
             const total = group.items.length;
             const detail = total === 0 ? 'Nothing added yet'
                 : d.step === 'reviewers_found_date' ? `Reviewers found for ${done} of ${total}`
                 : isMeta(group) ? `${done} of ${total} meta-reviews done`
                 : `${done} of ${total} done`;
-            return { name: group.name, date: d.date, detail, done: d.done };
+            return { name: group.name, date: d.date, detail, done: d.done, entry: [i] };
         }));
     }
 
-    return state[key].flatMap(group => group.items
-        .filter(item => item.deadline_date && !item.done_date)
-        .map(item => ({ name: group.name, date: item.deadline_date, detail: item.name })));
+    return state[key].flatMap((group, i) => group.items
+        .map((item, j) => ({ name: group.name, date: item.deadline_date, detail: item.name, done: Boolean(item.done_date), entry: [i, j] }))
+        .filter(b => b.date && !b.done));
 }
 
 // Reviews count what is left to write; every other row counts what you have going
@@ -138,7 +139,7 @@ function createOverviewRow(row, columns) {
 function createOverviewBlock(pageKey, block) {
     const status = getPaperDeadlineStatus({ deadline_date: block.date });
     const el = createEl('a', `overview-block ${block.done ? 'status-gray' : status.class}`);
-    el.href = `#${pageKey}`;
+    el.href = `#${[pageKey, ...block.entry].join('/')}`;
     el.title = block.done ? 'All done' : status.text;
     const date = formatShortDate(block.date) + (status.days < 0 && !block.done ? ` (${status.text})` : '');
     el.append(createEl('strong', '', block.name), createEl('span', 'overview-block-date', date));
