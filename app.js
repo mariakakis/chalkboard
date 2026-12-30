@@ -186,12 +186,6 @@ function setupEventListeners() {
 
     const paperModal = document.getElementById('paperModal');
     document.getElementById('cancelPaperModalBtn').addEventListener('click', () => paperModal.close());
-    document.getElementById('editPaperDeadlineDate').addEventListener('click', function() {
-        showCustomDatePicker(this, this.value || getTodayString(), (val) => {
-            this.value = val;
-        });
-    });
-
     document.getElementById('paperModalForm').addEventListener('submit', (e) => {
         e.preventDefault();
         savePaperEdits();

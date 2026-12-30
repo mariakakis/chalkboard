@@ -251,18 +251,9 @@ function createColumnSubheader(paper) {
     deadlineEl.className = `deadline-indicator ${deadInfo.class}`;
     deadlineEl.innerHTML = deadInfo.text;
 
-    const dateLike = document.createElement('span');
-    dateLike.className = 'card-date';
-    dateLike.textContent = paper.deadline_date ? formatShortDate(paper.deadline_date) : 'Set a date';
-    dateLike.style.cursor = 'pointer';
-    dateLike.addEventListener('click', (e) => {
-        e.stopPropagation();
-        showCustomDatePicker(dateLike, paper.deadline_date || getTodayString(), (val) => {
-            paper.deadline_date = val;
-            saveToLocalStorage();
-            renderDashboard();
-        });
-    });
+    const dateLike = createDateButton(paper.deadline_date, 'Set a date', (val) => {
+        paper.deadline_date = val;
+    }, { focusKey: `date-${getItems().indexOf(paper)}` });
 
     let unstartedCount = 0, overdueCount = 0, needsReviewCount = 0, upToDateCount = 0;
     paper.sections.forEach(sec => {
@@ -484,23 +475,13 @@ function getCardBadgeInfo(section, urgency, isDeadline, elapsed) {
 }
 
 function createCardDateArea(section, pIdx, sIdx) {
-    const dateArea = document.createElement('div');
-    dateArea.className = 'card-date';
-    dateArea.style.cursor = 'pointer';
     const isDeadline = section.name.toLowerCase().includes('deadline');
-    dateArea.textContent = section.date_last_reviewed
-        ? formatShortDate(section.date_last_reviewed)
-        : (isDeadline ? 'Set a date' : 'Never reviewed');
-    dateArea.title = isDeadline ? 'Change deadline' : 'Last reviewed (click to change)';
-    dateArea.addEventListener('click', (e) => {
-        e.stopPropagation();
-        showCustomDatePicker(dateArea, section.date_last_reviewed || getTodayString(), (val) => {
-            section.date_last_reviewed = val;
-            saveToLocalStorage();
-            renderDashboard();
-        });
+    return createDateButton(section.date_last_reviewed, isDeadline ? 'Set a date' : 'Never reviewed', (val) => {
+        section.date_last_reviewed = val;
+    }, {
+        title: isDeadline ? 'Change deadline' : 'Last reviewed (click to change)',
+        focusKey: `date-${pIdx}-${sIdx}`
     });
-    return dateArea;
 }
 
 function createCardActions(pIdx, sIdx) {
@@ -735,7 +716,7 @@ function saveCardEdits() {
 
 function savePaperEdits() {
     const name = document.getElementById('editPaperName').value.trim();
-    const deadline = document.getElementById('editPaperDeadlineDate').value || null;
+    const deadline = document.getElementById('editPaperDeadlineDate-value').value || null;
 
     if (editingPaperIndex === null) {
         getItems().push({
@@ -760,7 +741,8 @@ function addNewPaper() {
     document.getElementById('paperModalTitle').textContent = `New ${kind}`;
     document.getElementById('paperNameLabel').textContent = `${kind} Name`;
     document.getElementById('editPaperName').value = '';
-    document.getElementById('editPaperDeadlineDate').value = '';
+    document.getElementById('paperDeadlineField').replaceChildren(
+        createDateField('editPaperDeadlineDate', 'deadline_date', null));
     document.getElementById('paperModal').showModal();
 }
 

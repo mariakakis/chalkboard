@@ -107,7 +107,7 @@ function createGroupColumn(areaKey, group, gIdx) {
 
     if (areaKey === 'reviews') {
         header.appendChild(createEl('span', `role-tag ${isMeta(group) ? 'role-meta' : ''}`, isMeta(group) ? 'Meta-reviewer' : 'Reviewer'));
-        getBatchDeadlines(group).forEach(d => header.appendChild(createBatchDeadline(group, d)));
+        getBatchDeadlines(group).forEach(d => header.appendChild(createBatchDeadline(group, d, gIdx)));
     } else {
         const next = getNextDeadline(areaKey, group);
         const text = next ? `Next: ${formatShortDate(next)}`
@@ -125,12 +125,12 @@ function createGroupColumn(areaKey, group, gIdx) {
     return column;
 }
 
-function createBatchDeadline(group, deadline) {
+function createBatchDeadline(group, deadline, gIdx) {
     const line = createEl('div', 'column-subheader batch-deadline');
     if (deadline.label) line.appendChild(createEl('span', 'batch-deadline-label', deadline.label));
-    line.appendChild(createDateButton(deadline.date, 'Set a deadline', (val) => {
+    line.appendChild(createDateButton(deadline.date, 'Set a date', (val) => {
         group[deadline.field] = val;
-    }));
+    }, { focusKey: `${deadline.field}-${gIdx}` }));
     if (deadline.done) line.appendChild(createEl('span', 'deadline-indicator status-gray', 'All done'));
     else if (deadline.date) line.appendChild(createDeadlinePill(deadline.date));
     return line;
@@ -139,20 +139,6 @@ function createBatchDeadline(group, deadline) {
 function createDeadlinePill(date) {
     const status = getPaperDeadlineStatus({ deadline_date: date });
     return createEl('span', `deadline-indicator ${status.class}`, status.text);
-}
-
-// A date that opens the date picker, with a choice to remove the deadline
-function createDateButton(date, emptyText, onChange, prefix = '') {
-    const btn = createEl('button', 'date-btn', date ? prefix + formatShortDate(date) : emptyText);
-    btn.type = 'button';
-    btn.title = 'Change deadline';
-    btn.addEventListener('click', () => {
-        showCustomDatePicker(btn, date || getTodayString(), (val) => {
-            onChange(val);
-            saveAndRender();
-        }, 'No deadline');
-    });
-    return btn;
 }
 
 function createIconButton(className, icon, label, focusKey, onClick) {
@@ -218,7 +204,7 @@ function createItemCard(areaKey, group, item, gIdx, iIdx) {
         if (item.deadline_date || !item.done_date) {
             details.appendChild(createDateButton(item.deadline_date, 'No deadline', (val) => {
                 item.deadline_date = val;
-            }, item.done_date ? 'Due ' : ''));
+            }, { prefix: item.done_date ? 'Due ' : '', focusKey: `date-${key}` }));
         }
         if (item.done_date) details.appendChild(createEl('span', 'deadline-indicator status-gray', `Done ${formatShortDate(item.done_date)}`));
         else if (item.deadline_date) details.appendChild(createDeadlinePill(item.deadline_date));
@@ -274,13 +260,17 @@ function createField(field) {
     wrap.dataset.field = field.name;
     const label = createEl('label', '', field.label);
     label.htmlFor = `entry-${field.name}`;
+    if (field.type === 'date') {
+        wrap.append(label, createDateField(`entry-${field.name}`, field.name, field.value));
+        return wrap;
+    }
     const input = document.createElement(field.type === 'notes' ? 'textarea' : field.type === 'role' ? 'select' : 'input');
     if (field.type === 'role') {
         input.append(new Option('Reviewer: I write the reviews', 'reviewer'), new Option('Meta-reviewer: I find reviewers and write the meta-review', 'meta'));
     } else if (field.type === 'notes') {
         input.rows = 3;
     } else {
-        input.type = field.type;
+        input.type = 'text';
         input.autocomplete = 'off';
     }
     input.id = `entry-${field.name}`;
