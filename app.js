@@ -80,7 +80,6 @@ function updateAuthUI(user) {
     const headerSignInBtn = document.getElementById('googleSignInHeaderBtn');
     const userProfile = document.getElementById('userProfile');
     const userAvatar = document.getElementById('userAvatar');
-    const userName = document.getElementById('userName');
     const boardControls = document.querySelectorAll('.board-controls');
     const authLanding = document.getElementById('authLanding');
     const boardContainer = document.getElementById('boardContainer');
@@ -89,7 +88,6 @@ function updateAuthUI(user) {
         if (headerSignInBtn) headerSignInBtn.style.display = 'none';
         if (userProfile) {
             userProfile.style.display = 'flex';
-            if (userName) userName.textContent = user.displayName || user.email || 'User';
             if (userAvatar) {
                 if (user.photoURL) {
                     userAvatar.src = user.photoURL;
