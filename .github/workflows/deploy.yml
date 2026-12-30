@@ -32,7 +32,11 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: '.'
+          # Files from earlier attempts stay in the run, so a re-run needs its own name
+          name: github-pages-${{ github.run_attempt }}
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
