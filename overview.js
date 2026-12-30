@@ -16,7 +16,7 @@ const OVERVIEW_ROWS = [
     { key: 'service', title: 'Departmental Service' }
 ];
 
-// Columns as { label, title, start, end }, where end is the day after the last one
+// Columns as { unit, label, title, start, end }, where end is the day after the last one
 function getOverviewColumns(today = new Date()) {
     const year = today.getFullYear();
     const month = today.getMonth();
@@ -26,6 +26,7 @@ function getOverviewColumns(today = new Date()) {
     for (let i = 0; i < OVERVIEW_WEEKS; i++) {
         const start = new Date(year, month, monday + i * 7);
         columns.push({
+            unit: 'week',
             label: i === 0 ? 'This week' : i === 1 ? 'Next week' : 'Week of',
             title: start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
             start: toDateString(start),
@@ -38,6 +39,7 @@ function getOverviewColumns(today = new Date()) {
     while (start < limit) {
         const next = new Date(start.getFullYear(), start.getMonth() + 1, 1);
         columns.push({
+            unit: 'month',
             label: start.getDate() === 1 ? 'Month' : 'Rest of',
             title: start.toLocaleDateString(undefined, { month: 'long' }),
             start: toDateString(start),
@@ -79,6 +81,11 @@ function getOverviewCount(key) {
     return state[key].length;
 }
 
+// True for the first month column, which has a gap before it
+function startsMonths(columns, i) {
+    return i > 0 && columns[i].unit === 'month' && columns[i - 1].unit === 'week';
+}
+
 function renderOverview(container) {
     const columns = getOverviewColumns();
     const table = createEl('table', 'overview-table');
@@ -87,6 +94,7 @@ function renderOverview(container) {
     const headRow = createEl('tr');
     headRow.appendChild(createEl('td'));
     columns.forEach((col, i) => {
+        if (startsMonths(columns, i)) headRow.appendChild(createEl('td', 'overview-gap'));
         const th = createEl('th', i === 0 ? 'current' : '');
         th.scope = 'col';
         th.append(createEl('span', 'overview-col-label', col.label), createEl('span', 'overview-col-title', col.title));
@@ -114,6 +122,7 @@ function createOverviewRow(row, columns) {
 
     const blocks = getOverviewBlocks(row.key).sort((a, b) => a.date.localeCompare(b.date));
     columns.forEach((col, i) => {
+        if (startsMonths(columns, i)) tr.appendChild(createEl('td', 'overview-gap'));
         const td = createEl('td', i === 0 ? 'current' : '');
         const list = createEl('div', 'overview-cell');
         blocks

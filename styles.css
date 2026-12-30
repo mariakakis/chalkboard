@@ -1446,7 +1446,7 @@ body.light-theme .hero-auth-btn:hover {
     background: var(--bg-card);
     border: 1.5px dashed var(--border-glow);
     border-radius: var(--radius-xl);
-    max-width: 440px;
+    max-width: 560px;
     box-shadow: var(--shadow-sm);
 }
 
@@ -1455,6 +1455,11 @@ body.light-theme .hero-auth-btn:hover {
     font-size: 1.35rem;
     font-weight: 700;
     color: var(--text-primary);
+}
+
+.empty-state-content p span {
+    display: block;
+    text-wrap: balance;
 }
 
 .empty-state-content p {
@@ -1690,12 +1695,12 @@ button:focus-visible {
 
 .overview-table {
     width: 100%;
-    min-width: calc(150px + var(--overview-columns) * 130px);
+    min-width: calc(180px + var(--overview-columns) * 130px);
     table-layout: fixed;
     border-collapse: collapse;
 }
 
-.overview-table thead td {
+.overview-table thead td:first-child {
     width: 150px;
 }
 
@@ -1729,8 +1734,19 @@ button:focus-visible {
     color: var(--brand-primary);
 }
 
-.overview-table tbody tr {
+.overview-table tbody th,
+.overview-table tbody td {
     border-top: 1px solid var(--border-color);
+}
+
+/* Separates the week columns from the month columns */
+.overview-table thead .overview-gap {
+    width: 30px;
+}
+
+.overview-table tbody .overview-gap {
+    padding: 0;
+    border-top: none;
 }
 
 .overview-table tbody td {

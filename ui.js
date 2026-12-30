@@ -60,8 +60,8 @@ function renderDashboard() {
 function renderHeader() {
     const page = PAGES.find(p => p.key === state.page);
     const signedIn = Boolean(state.currentUser);
-    document.getElementById('pageTitle').textContent = signedIn ? page.title : 'Paper Tracker';
-    document.title = signedIn ? `${page.title} · Paper Tracker` : 'Paper Tracker';
+    document.getElementById('pageTitle').textContent = signedIn ? page.title : 'ChalkBoard';
+    document.title = signedIn ? `${page.title} · ChalkBoard` : 'ChalkBoard';
     document.getElementById('todayLabel').textContent =
         new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
@@ -92,7 +92,8 @@ function createEmptyState(heading, text, buttonLabel, onAdd) {
     const title = document.createElement('h3');
     title.textContent = heading;
     const body = document.createElement('p');
-    body.textContent = text;
+    // One sentence per line
+    text.split(/(?<=\.) /).forEach(sentence => body.appendChild(createEl('span', '', sentence)));
     const btn = document.createElement('button');
     btn.className = 'action-btn secondary';
     btn.textContent = buttonLabel;

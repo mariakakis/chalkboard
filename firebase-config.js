@@ -4,7 +4,7 @@
  * This file initializes Firebase (Auth & Firestore) and provides:
  * - Google Sign-In and Sign-Out via Firebase Authentication
  * - Auth state observation
- * - User-scoped Firestore read/write functions for the Paper Tracker app
+ * - User-scoped Firestore read/write functions for the ChalkBoard app
  */
 
 // ── Firebase Config ──────────────────────────────────────────────
