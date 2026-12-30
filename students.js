@@ -100,7 +100,7 @@ function renderStudentCards(cards, student, taskCards) {
     sections.filter(([, list]) => list.length).forEach(([title, list]) => {
         cards.append(createEl('h4', 'card-section-title', title), ...list);
     });
-    if (!cards.children.length) cards.appendChild(createEl('p', 'card-date', 'Nothing added yet'));
+    if (!cards.children.length) cards.appendChild(createEl('p', 'card-date', student.items.length ? 'All done' : 'Nothing added yet'));
 }
 
 // ── In the add / edit dialog ─────────────────────────────────────

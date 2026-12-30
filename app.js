@@ -80,6 +80,7 @@ function closeOpenDialogs() {
     document.querySelectorAll('dialog[open]').forEach(el => el.close());
     document.querySelectorAll('.note-editor-overlay').forEach(el => el.remove());
     dismissDatePicker();
+    dismissUndo();
 }
 
 function updateAuthUI(user) {

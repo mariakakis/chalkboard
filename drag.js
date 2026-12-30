@@ -109,11 +109,15 @@ function onDragEnd() {
     renderDashboard();
 }
 
-// Saves the list in the order its elements are now in; data-index is where each one was
+// Saves the list in the order its elements are now in; data-index is where each one was.
+// Entries without an element, such as completed tasks, stay where they are.
 function saveOrder(elements, list, setList) {
     const order = elements.map(el => Number(el.dataset.index));
-    if (!order.some((from, to) => from !== to)) return;
-    setList(order.map(i => list[i]));
+    const places = [...order].sort((a, b) => a - b);
+    if (!order.some((from, i) => from !== places[i])) return;
+    const reordered = [...list];
+    places.forEach((place, i) => { reordered[place] = list[order[i]]; });
+    setList(reordered);
     saveToLocalStorage();
 }
 
