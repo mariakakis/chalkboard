@@ -188,6 +188,7 @@ function createTick(item, field, label, focusKey) {
 function createItemCard(areaKey, group, item, gIdx, iIdx) {
     const key = `${gIdx}-${iIdx}`;
     const card = createEl('div', `kanban-card item-card${item.done_date ? ' is-done' : ''}`);
+    makeCardDraggable(card, iIdx, group, 'items');
     const text = createEl('div', 'card-text');
     const title = createEl('div', 'card-title', item.name);
     enableInlineEdit(title, (name) => {
