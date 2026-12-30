@@ -6,53 +6,86 @@ async function initApp() {
     setupEventListeners();
     loadTheme();
 
-    state.mode = localStorage.getItem('tracker_mode') || 'papers';
+    readPageFromUrl();
+    setupMenu();
+    window.addEventListener('pagehide', flushPendingSave);
+    window.addEventListener('hashchange', () => {
+        readPageFromUrl();
+        closeOpenDialogs();
+        window.scrollTo(0, 0);
+        renderDashboard();
+    });
+    // A copy left open overnight should not keep showing yesterday's day counts
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && state.loaded && renderedDay !== getTodayString() && !isEditing()) renderDashboard();
+    });
 
     // Initialize Firebase and observe Auth state
     if (isFirebaseConfigured()) {
         initFirebase();
-        updateDBBadge('checking');
 
         onAuthChange(async (user) => {
+            clearTrackerData();
+            resetSyncState();
+            showSyncNotice('');
+            state.currentUser = user;
+            updateAuthUI(user);
             if (user) {
-                console.log('[Auth] User signed in:', user.email);
-                state.currentUser = user;
-                updateAuthUI(user);
-                await loadModeData(state.mode);
-                renderDashboard();
-                updateModeUI();
+                console.log('[Auth] User signed in');
+                renderDashboard(); // shows the loading message
+                await loadAllData();
             } else {
                 console.log('[Auth] User signed out');
-                state.currentUser = null;
-                // Close any open modals
-                ['cardModal', 'paperModal', 'confirmDialog', 'calendarModal', 'archiveModal'].forEach(id => {
-                    const el = document.getElementById(id);
-                    if (el && typeof el.close === 'function' && el.open) {
-                        el.close();
-                    }
-                });
-                state.papers = [];
-                state.grants = [];
-                state.archivedPapers = [];
-                state.archivedGrants = [];
-                updateAuthUI(null);
-                renderDashboard();
-                updateDBBadge('signed_out');
+                closeOpenDialogs();
             }
+            renderDashboard();
         });
     } else {
         console.warn('[App] Firebase not configured — please check firebaseConfig in firebase-config.js');
-        updateDBBadge('unconfigured');
         updateAuthUI(null);
         renderDashboard();
     }
+}
+
+// The page is kept in the address (#papers, #reviews, ...) so links and Back work.
+// Overview blocks add the entry they stand for, as in #projects/0/2.
+function readPageFromUrl() {
+    const [name, ...entry] = window.location.hash.slice(1).split('/');
+    state.linkedEntry = entry.length ? entry.map(Number) : null;
+    state.page = PAGES.some(p => p.key === name) ? name : 'overview';
+    if (state.page === 'papers' || state.page === 'grants') state.mode = state.page;
+}
+
+// On narrow windows the page links are in a menu that this button opens
+function setupMenu() {
+    const btn = document.getElementById('menuBtn');
+    const nav = document.getElementById('pageNav');
+    const setOpen = (open) => {
+        nav.classList.toggle('is-open', open);
+        btn.setAttribute('aria-expanded', String(open));
+    };
+    btn.addEventListener('click', () => setOpen(!nav.classList.contains('is-open')));
+    document.addEventListener('click', (e) => {
+        if (!btn.contains(e.target)) setOpen(false);
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && nav.classList.contains('is-open')) {
+            setOpen(false);
+            btn.focus();
+        }
+    });
+}
+
+function closeOpenDialogs() {
+    document.querySelectorAll('dialog[open]').forEach(el => el.close());
+    document.querySelectorAll('.note-editor-overlay').forEach(el => el.remove());
+    dismissDatePicker();
 }
 
 function updateAuthUI(user) {
     const headerSignInBtn = document.getElementById('googleSignInHeaderBtn');
     const userProfile = document.getElementById('userProfile');
     const userAvatar = document.getElementById('userAvatar');
-    const userName = document.getElementById('userName');
     const boardControls = document.querySelectorAll('.board-controls');
     const authLanding = document.getElementById('authLanding');
     const boardContainer = document.getElementById('boardContainer');
@@ -61,7 +94,6 @@ function updateAuthUI(user) {
         if (headerSignInBtn) headerSignInBtn.style.display = 'none';
         if (userProfile) {
             userProfile.style.display = 'flex';
-            if (userName) userName.textContent = user.displayName || user.email || 'User';
             if (userAvatar) {
                 if (user.photoURL) {
                     userAvatar.src = user.photoURL;
@@ -100,6 +132,7 @@ async function handleGoogleSignIn() {
 
 async function handleSignOut() {
     try {
+        await flushPendingSave();
         await signOutUser();
     } catch (error) {
         console.error('[Sign-Out Error]', error);
@@ -168,39 +201,16 @@ function setupEventListeners() {
 
     document.getElementById('themeToggle').addEventListener('click', toggleTheme);
 
-    document.getElementById('modeToggle').addEventListener('click', (e) => {
-        const option = e.target.closest('.mode-option');
-        if (!option) return;
-        const newMode = option.dataset.mode;
-        if (newMode !== state.mode) switchMode(newMode);
-    });
-
-    document.getElementById('calendarViewBtn').addEventListener('click', showCalendarView);
-    document.getElementById('closeCalendarBtn').addEventListener('click', () => {
-        hideCalTooltip();
-        document.getElementById('calendarModal').close();
-    });
-    document.getElementById('calendarModal').addEventListener('click', (e) => {
-        if (e.target === e.currentTarget) {
-            hideCalTooltip();
-            e.target.close();
-        }
-    });
-
-    document.getElementById('sortDeadlineBtn').addEventListener('click', sortByDeadline);
+    document.getElementById('sortDeadlineBtn').addEventListener('click', sortCurrentPage);
 
     document.getElementById('archiveBtn').addEventListener('click', showArchiveModal);
 
-    document.getElementById('addPaperBtn').addEventListener('click', addNewPaper);
+    document.getElementById('addPaperBtn').addEventListener('click', addToCurrentPage);
+
+    setupEntryModal();
 
     const paperModal = document.getElementById('paperModal');
     document.getElementById('cancelPaperModalBtn').addEventListener('click', () => paperModal.close());
-    document.getElementById('editPaperDeadlineDate').addEventListener('click', function() {
-        showCustomDatePicker(this, this.value || getTodayString(), (val) => {
-            this.value = val;
-        });
-    });
-
     document.getElementById('paperModalForm').addEventListener('submit', (e) => {
         e.preventDefault();
         savePaperEdits();
@@ -259,6 +269,16 @@ function loadTheme() {
         document.body.classList.add('light-theme');
         state.theme = 'light';
     }
+}
+
+function addToCurrentPage() {
+    if (AREAS[state.page]) openGroupEditor(state.page, null);
+    else addNewPaper();
+}
+
+function sortCurrentPage() {
+    if (AREAS[state.page]) sortAreaByDeadline(state.page);
+    else sortByDeadline();
 }
 
 function sortByDeadline() {

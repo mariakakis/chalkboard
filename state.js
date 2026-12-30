@@ -3,9 +3,30 @@ let state = {
     archivedPapers: [],
     grants: [],
     archivedGrants: [],
+    reviews: [],
+    projects: [],
+    courses: [],
+    events: [],
+    service: [],
     theme: 'dark',
-    mode: 'papers',
+    page: 'overview',
+    linkedEntry: null, // [group, item] to show after following a link from the overview
+    mode: 'papers',   // which of papers/grants the section board is showing
+    loaded: false,
     currentUser: null
+};
+
+// localStorage key for each stored list (suffixed with the user id)
+const LOCAL_KEYS = {
+    papers: 'paper_tracker_data',
+    archivedPapers: 'paper_tracker_archive',
+    grants: 'grant_tracker_data',
+    archivedGrants: 'grant_tracker_archive',
+    reviews: 'reviews_tracker_data',
+    projects: 'projects_tracker_data',
+    courses: 'courses_tracker_data',
+    events: 'events_tracker_data',
+    service: 'service_tracker_data'
 };
 
 let editingCard = {
@@ -36,50 +57,32 @@ function setArchivedItems(val) {
 
 // ── Persistence: user-scoped localStorage + Firestore ────────────
 
+function clearTrackerData() {
+    ALL_DOCS.forEach(key => { state[key] = []; });
+    state.loaded = false;
+}
+
+// Next to each list, keep the version last seen in the cloud. If they differ, the
+// list holds changes that were never uploaded, and the next load can add them.
+function writeLocalCache(uid) {
+    ALL_DOCS.filter(key => !blockedDocs.has(key)).forEach(key => {
+        const name = `${LOCAL_KEYS[key]}_${uid}`;
+        localStorage.setItem(name, JSON.stringify(state[key]));
+        if (syncedJson[key]) localStorage.setItem(`${name}_synced`, syncedJson[key]);
+        else localStorage.removeItem(`${name}_synced`);
+    });
+}
+
 function saveToLocalStorage() {
-    if (!state.currentUser) {
-        // User not signed in; do not persist unauthenticated state
+    if (!state.currentUser || !state.loaded) {
+        // Not signed in, or data still loading; do not persist
         return;
     }
 
-    const uid = state.currentUser.uid;
-    localStorage.setItem(`paper_tracker_data_${uid}`, JSON.stringify(state.papers));
-    localStorage.setItem(`paper_tracker_archive_${uid}`, JSON.stringify(state.archivedPapers));
-    localStorage.setItem(`grant_tracker_data_${uid}`, JSON.stringify(state.grants));
-    localStorage.setItem(`grant_tracker_archive_${uid}`, JSON.stringify(state.archivedGrants));
-    localStorage.setItem('tracker_mode', state.mode);
+    writeLocalCache(state.currentUser.uid);
 
     // Also persist to Firestore (debounced for current user)
-    saveAllToFirestore({
-        papers: state.papers,
-        grants: state.grants,
-        archivedPapers: state.archivedPapers,
-        archivedGrants: state.archivedGrants
-    }, uid);
-}
-
-function updateDBBadge(status) {
-    const dot = document.querySelector('.db-status-dot');
-    const text = document.getElementById('dbStatus');
-    if (!dot || !text) return;
-
-    if (status === 'local') {
-        dot.style.backgroundColor = '#eab308';
-        dot.style.boxShadow = '0 0 8px rgba(234, 179, 8, 0.6)';
-        text.textContent = 'Local Only';
-    } else if (status === 'unconfigured') {
-        dot.style.backgroundColor = '#ef4444';
-        dot.style.boxShadow = '0 0 8px rgba(239, 68, 68, 0.6)';
-        text.textContent = 'Firebase Not Configured';
-    } else if (status === 'signed_out') {
-        dot.style.backgroundColor = '#94a3b8';
-        dot.style.boxShadow = 'none';
-        text.textContent = 'Signed Out';
-    } else {
-        dot.style.backgroundColor = '#6366f1';
-        dot.style.boxShadow = '0 0 8px rgba(99, 102, 241, 0.6)';
-        text.textContent = 'Checking Auth...';
-    }
+    scheduleSave();
 }
 
 function showConfirmation(title, message, callback) {
@@ -89,138 +92,77 @@ function showConfirmation(title, message, callback) {
     document.getElementById('confirmDialog').showModal();
 }
 
-function loadFromLocalStorage(mode) {
-    if (!state.currentUser) return false;
+function parseList(json) {
+    if (!json) return null;
+    try {
+        const list = JSON.parse(json);
+        return Array.isArray(list) ? list : null;
+    } catch (e) {
+        console.error('Error parsing saved data:', e);
+        return null;
+    }
+}
+
+// Load every list from Firestore, falling back to this browser's copy
+async function loadAllData() {
     const uid = state.currentUser.uid;
-    const dataKey = mode === 'grants' ? `grant_tracker_data_${uid}` : `paper_tracker_data_${uid}`;
-    const archiveKey = mode === 'grants' ? `grant_tracker_archive_${uid}` : `paper_tracker_archive_${uid}`;
+    resetSyncState();
+    const { docs, failed, denied } = await loadAllFromFirestore(uid);
+    if (!state.currentUser || state.currentUser.uid !== uid) return; // signed out while loading
 
-    let localData = localStorage.getItem(dataKey);
-    let localArchive = localStorage.getItem(archiveKey);
+    // Data saved before accounts existed belongs to whoever has no papers or grants yet
+    const isNewAccount = CORE_DOCS.every(key => docs[key] === null);
 
-    // Fall back to legacy key if user-scoped key does not exist yet
-    if (!localData && mode === 'papers') {
-        localData = localStorage.getItem('paper_tracker_data');
-        localArchive = localStorage.getItem('paper_tracker_archive');
-    } else if (!localData && mode === 'grants') {
-        localData = localStorage.getItem('grant_tracker_data');
-        localArchive = localStorage.getItem('grant_tracker_archive');
-    }
+    ALL_DOCS.forEach(key => {
+        const name = `${LOCAL_KEYS[key]}_${uid}`;
+        let local = parseList(localStorage.getItem(name));
+        const synced = parseList(localStorage.getItem(`${name}_synced`));
 
-    if (localData) {
-        try {
-            const items = JSON.parse(localData);
-            const archived = localArchive ? JSON.parse(localArchive) : [];
-            if (mode === 'grants') {
-                state.grants = items;
-                state.archivedGrants = archived;
-            } else {
-                state.papers = items;
-                state.archivedPapers = archived;
-            }
-            return true;
-        } catch (e) {
-            console.error(`Error parsing ${mode} data from localStorage:`, e);
-            return false;
+        if (Array.isArray(docs[key])) {
+            // Add anything changed here that never reached the account
+            const unsent = local && synced && !isSame(local, synced);
+            state[key] = unsent ? mergeLists(synced, local, docs[key]) : docs[key];
+            syncedJson[key] = toJson(docs[key]);
+            return;
         }
-    } else if (mode === 'grants') {
-        state.grants = [];
-        state.archivedGrants = [];
-    } else {
-        state.papers = [];
-        state.archivedPapers = [];
-    }
-    return false;
-}
 
-// Load from Firestore, falling back to localStorage, then empty state
-async function loadModeData(mode) {
-    if (!state.currentUser) {
-        state.papers = [];
-        state.archivedPapers = [];
-        state.grants = [];
-        state.archivedGrants = [];
-        updateDBBadge('signed_out');
-        return false;
-    }
-
-    const uid = state.currentUser.uid;
-
-    // Try Firestore first
-    if (isFirebaseConfigured() && firebaseReady) {
-        const firestoreData = await loadAllFromFirestore(uid);
-        if (firestoreData) {
-            state.papers = firestoreData.papers || [];
-            state.archivedPapers = firestoreData.archivedPapers || [];
-            state.grants = firestoreData.grants || [];
-            state.archivedGrants = firestoreData.archivedGrants || [];
-
-            // Update localStorage cache for this user
-            localStorage.setItem(`paper_tracker_data_${uid}`, JSON.stringify(state.papers));
-            localStorage.setItem(`paper_tracker_archive_${uid}`, JSON.stringify(state.archivedPapers));
-            localStorage.setItem(`grant_tracker_data_${uid}`, JSON.stringify(state.grants));
-            localStorage.setItem(`grant_tracker_archive_${uid}`, JSON.stringify(state.archivedGrants));
-
-            return true;
+        // Not in the cloud, or could not be read
+        if (!local && isNewAccount && CORE_DOCS.includes(key)) {
+            local = parseList(localStorage.getItem(LOCAL_KEYS[key]));
         }
-    }
+        state[key] = local || [];
 
-    // Fall back to localStorage
-    const loaded = loadFromLocalStorage(mode);
-    if (loaded) {
-        updateDBBadge(isFirebaseConfigured() ? 'local' : 'unconfigured');
-        return true;
-    }
-
-    // No data anywhere — start empty
-    if (mode === 'papers') {
-        state.papers = [];
-        state.archivedPapers = [];
-    } else {
-        state.grants = [];
-        state.archivedGrants = [];
-    }
-    updateDBBadge(isFirebaseConfigured() ? 'local' : 'unconfigured');
-    return false;
-}
-
-function switchMode(mode) {
-    if (!state.currentUser) return;
-    saveToLocalStorage();
-    state.mode = mode;
-    localStorage.setItem('tracker_mode', mode);
-    const loaded = loadFromLocalStorage(mode);
-    if (!loaded) {
-        if (mode === 'papers') {
-            state.papers = [];
-            state.archivedPapers = [];
-        } else {
-            state.grants = [];
-            state.archivedGrants = [];
+        if (failed.includes(key)) {
+            syncedJson[key] = toJson(synced || state[key]);
+            if (denied.includes(key)) deniedDocs.add(key);
+            // With no copy here either, an edit would replace whatever is in the cloud
+            else if (!local) blockedDocs.add(key);
+            else staleDocs.add(key);
         }
-    }
-    updateDBBadge('local');
-    renderDashboard();
-    updateModeUI();
-}
-
-function updateModeUI() {
-    const isGrants = state.mode === 'grants';
-    const headerTitle = document.querySelector('.app-header h1');
-    if (headerTitle) {
-        headerTitle.textContent = isGrants ? 'Grant Tracker' : 'Paper Tracker';
-    }
-    const addLabel = document.getElementById('addLabel');
-    if (addLabel) addLabel.textContent = isGrants ? 'Add Grant' : 'Add Paper';
-    document.querySelectorAll('#modeToggle .mode-option').forEach(opt => {
-        opt.classList.toggle('active', opt.dataset.mode === state.mode);
     });
-    const archiveBtn = document.getElementById('archiveBtn');
-    if (archiveBtn) {
-        archiveBtn.title = isGrants ? 'View archived grants' : 'View archived papers';
-    }
-    const addPaperBtn = document.getElementById('addPaperBtn');
-    if (addPaperBtn) {
-        addPaperBtn.title = isGrants ? 'Add a new grant' : 'Add a new paper';
-    }
+
+    state.loaded = true;
+    writeLocalCache(uid);
+    updateSyncNotice();
+    scheduleSave(); // uploads anything that was only stored here
+    listenForChanges(uid);
+}
+
+const RULES_NOTICE = 'Your Firebase security rules are blocking some pages, so their changes are only saved in this browser.';
+
+function updateSyncNotice() {
+    showSyncNotice(
+        deniedDocs.size ? RULES_NOTICE
+        : blockedDocs.size ? 'Some of your saved data could not be loaded. Reload the page before making changes.'
+        : saveFailed ? 'Your latest changes are saved in this browser, but could not be saved to your account.'
+        : staleDocs.size ? 'Could not reach your account, so this is the copy saved in this browser.'
+        : '');
+}
+
+// A strip at the top of the page for load and save problems; empty text hides it
+function showSyncNotice(text) {
+    const el = document.getElementById('syncNotice');
+    if (!el) return;
+    el.textContent = text;
+    el.hidden = !text;
 }

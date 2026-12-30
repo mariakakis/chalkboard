@@ -1,45 +1,140 @@
 let editingPaperIndex = null;
 
 const ICONS = {
-    menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="16" y2="6"></line><line x1="8" y1="10" x2="16" y2="10"></line><line x1="8" y1="14" x2="16" y2="14"></line><line x1="8" y1="18" x2="16" y2="18"></line></svg>',
     edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>',
     archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"></path><path d="M1 3h22v5H1z"></path><line x1="10" y1="12" x2="14" y2="12"></line></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
     add: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>'
 };
 
+const PAGES = [
+    { key: 'overview', title: 'Overview' },
+    { key: 'papers', title: 'Papers', add: 'Add paper' },
+    { key: 'grants', title: 'Grants', add: 'Add grant' },
+    { key: 'reviews', title: 'Reviews', add: 'Add batch' },
+    { key: 'projects', title: 'Projects', add: 'Add project' },
+    { key: 'courses', title: 'Courses', add: 'Add course' },
+    { key: 'events', title: 'Events', add: 'Add event' },
+    { key: 'service', title: 'Service', add: 'Add role' }
+];
+
+let renderedPage = null;
+let renderedDay = null;
+
 function renderDashboard() {
     const container = document.getElementById('boardContainer');
     if (!container) return;
-    container.innerHTML = '';
-    container.className = 'board-grid paper-columns-layout';
+    renderHeader();
 
-    if (!state.currentUser) {
-        updateArchiveBadge();
+    // Rebuilding the page should not lose the reader's place
+    const samePage = renderedPage === state.page;
+    const scrollLeft = samePage ? container.scrollLeft : 0;
+    const active = document.activeElement;
+    const focusKey = samePage && active && container.contains(active) ? active.dataset.focusKey : null;
+    renderedPage = state.page;
+    renderedDay = getTodayString();
+
+    container.innerHTML = '';
+    container.className = state.page === 'overview' ? 'overview-layout' : 'board-grid paper-columns-layout';
+    if (state.page === 'papers' || state.page === 'grants') container.classList.add('compact-board');
+    updateArchiveBadge();
+    if (!state.currentUser) return;
+
+    if (!state.loaded) {
+        const loading = document.createElement('p');
+        loading.className = 'loading-text';
+        loading.textContent = 'Loading…';
+        container.appendChild(loading);
         return;
     }
 
-    const items = getItems();
-    if (items.length === 0) {
-        const emptyState = document.createElement('div');
-        emptyState.className = 'empty-board-state';
+    if (state.page === 'overview') renderOverview(container);
+    else if (AREAS[state.page]) renderArea(container, state.page);
+    else renderPaperBoard(container);
+
+    container.scrollLeft = scrollLeft;
+    if (focusKey) {
+        const el = [...container.querySelectorAll('[data-focus-key]')].find(e => e.dataset.focusKey === focusKey);
+        if (el) el.focus({ preventScroll: true });
+    }
+    if (state.linkedEntry) showLinkedEntry(container);
+}
+
+// Scroll to the paper, batch or item that an overview block stands for and flash it
+function showLinkedEntry(container) {
+    const [groupIndex, itemIndex] = state.linkedEntry;
+    state.linkedEntry = null;
+    history.replaceState(null, '', `#${state.page}`); // positions change, so don't keep them
+
+    const column = container.querySelectorAll('.board-column')[groupIndex];
+    const card = column && column.querySelectorAll('.kanban-card')[itemIndex];
+    const el = card || column;
+    if (!el) return;
+    if (card) card.scrollIntoView({ block: 'center', inline: 'center' });
+    else column.querySelector('.column-header').scrollIntoView({ block: 'nearest', inline: 'center' });
+    el.classList.add('is-linked');
+    el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+}
+
+function renderHeader() {
+    const page = PAGES.find(p => p.key === state.page);
+    const signedIn = Boolean(state.currentUser);
+    document.getElementById('pageTitle').textContent = page.title;
+    document.title = signedIn && state.page !== 'overview' ? `${page.title} · ChalkBoard` : 'ChalkBoard';
+    document.getElementById('todayLabel').textContent =
+        new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+
+    const nav = document.getElementById('pageNav');
+    if (!nav.children.length) {
+        PAGES.forEach(p => {
+            const link = document.createElement('a');
+            link.href = `#${p.key}`;
+            link.textContent = p.title;
+            nav.appendChild(link);
+        });
+    }
+    [...nav.children].forEach(link => {
+        if (link.hash === `#${state.page}`) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+    });
+
+    document.getElementById('pageToolbar').style.display = state.page === 'overview' ? 'none' : '';
+    document.getElementById('addLabel').textContent = page.add || '';
+    document.getElementById('archiveBtn').style.display = AREAS[state.page] ? 'none' : '';
+}
+
+function createEmptyState(heading, text, buttonLabel, onAdd) {
+    const wrap = document.createElement('div');
+    wrap.className = 'empty-board-state';
+    const content = document.createElement('div');
+    content.className = 'empty-state-content';
+    const title = document.createElement('h3');
+    title.textContent = heading;
+    const body = document.createElement('p');
+    // One sentence per line
+    text.split(/(?<=\.) /).forEach(sentence => body.appendChild(createEl('span', '', sentence)));
+    const btn = document.createElement('button');
+    btn.className = 'action-btn secondary';
+    btn.textContent = buttonLabel;
+    btn.addEventListener('click', onAdd);
+    content.append(title, body, btn);
+    wrap.appendChild(content);
+    return wrap;
+}
+
+function renderPaperBoard(container) {
+    if (getItems().length === 0) {
         const isGrants = state.mode === 'grants';
-        emptyState.innerHTML = `
-            <div class="empty-state-content">
-                <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" style="color: var(--brand-primary); opacity: 0.8;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="11" x2="12" y2="17"></line><line x1="9" y1="14" x2="15" y2="14"></line></svg>
-                <h3>No ${isGrants ? 'grants' : 'papers'} yet</h3>
-                <p>Start tracking your writing progress and deadlines.</p>
-                <button id="emptyAddBtn" class="action-btn secondary">
-                    ${isGrants ? '+ Add Grant' : '+ Add Paper'}
-                </button>
-            </div>
-        `;
-        container.appendChild(emptyState);
-        emptyState.querySelector('#emptyAddBtn').addEventListener('click', addNewPaper);
+        container.appendChild(createEmptyState(
+            `No ${isGrants ? 'grants' : 'papers'} yet`,
+            'Start tracking your writing progress and deadlines.',
+            isGrants ? 'Add grant' : 'Add paper',
+            addNewPaper
+        ));
     } else {
         renderPaperColumns(container);
     }
-    updateArchiveBadge();
 }
 
 function renderPaperColumns(container) {
@@ -47,15 +142,15 @@ function renderPaperColumns(container) {
         const column = createColumnElement(paper, pIdx);
         container.appendChild(column);
     });
-    setupColumnDragDrop(container);
 }
 
 function createColumnElement(paper, pIdx) {
     const column = document.createElement('div');
     column.className = 'board-column';
-    column.dataset.paperIndex = pIdx;
 
-    column.appendChild(createColumnWithSubheader(paper, pIdx));
+    const header = createColumnWithSubheader(paper, pIdx);
+    makeColumnDraggable(column, header, pIdx);
+    column.appendChild(header);
 
     const cardsContainer = createCardsContainer(paper, pIdx);
     column.appendChild(cardsContainer);
@@ -97,9 +192,6 @@ function createColumnWithSubheader(paper, pIdx) {
     const archiveBtn = createArchivePaperButton(pIdx);
     headerActions.appendChild(archiveBtn);
 
-    const dragHandle = createDragHandle(pIdx);
-    headerActions.appendChild(dragHandle);
-
     headerTop.appendChild(title);
     headerTop.appendChild(headerActions);
     header.appendChild(headerTop);
@@ -131,38 +223,13 @@ function createPaperNoteButton(pIdx) {
 function createArchivePaperButton(pIdx) {
     const btn = document.createElement('button');
     btn.className = 'card-action-btn';
-    btn.title = 'Archive paper';
+    btn.title = state.mode === 'grants' ? 'Archive grant' : 'Archive paper';
     btn.innerHTML = ICONS.archive;
     btn.addEventListener('click', (e) => {
         e.stopPropagation();
         archivePaper(pIdx);
     });
     return btn;
-}
-
-function createDragHandle(pIdx) {
-    const handle = document.createElement('span');
-    handle.className = 'column-drag-handle';
-    handle.innerHTML = ICONS.menu;
-    handle.title = 'Drag to reorder';
-    handle.draggable = true;
-
-    handle.addEventListener('dragstart', (e) => {
-        e.stopPropagation();
-        const col = handle.closest('.board-column');
-        col.classList.add('dragging');
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', 'column:' + col.dataset.paperIndex);
-    });
-
-    handle.addEventListener('dragend', (e) => {
-        e.stopPropagation();
-        const col = handle.closest('.board-column');
-        if (col) col.classList.remove('dragging');
-        document.querySelectorAll('.board-column').forEach(c => c.classList.remove('drag-over'));
-    });
-
-    return handle;
 }
 
 function createColumnSubheader(paper) {
@@ -175,18 +242,9 @@ function createColumnSubheader(paper) {
     deadlineEl.className = `deadline-indicator ${deadInfo.class}`;
     deadlineEl.innerHTML = deadInfo.text;
 
-    const dateLike = document.createElement('span');
-    dateLike.className = 'card-date';
-    dateLike.innerHTML = formatDisplayDate(paper.deadline_date);
-    dateLike.style.cursor = 'pointer';
-    dateLike.addEventListener('click', (e) => {
-        e.stopPropagation();
-        showCustomDatePicker(dateLike, paper.deadline_date || getTodayString(), (val) => {
-            paper.deadline_date = val;
-            saveToLocalStorage();
-            renderDashboard();
-        });
-    });
+    const dateLike = createDateButton(paper.deadline_date, 'Set a date', (val) => {
+        paper.deadline_date = val;
+    }, { focusKey: `date-${getItems().indexOf(paper)}` });
 
     let unstartedCount = 0, overdueCount = 0, needsReviewCount = 0, upToDateCount = 0;
     paper.sections.forEach(sec => {
@@ -200,10 +258,10 @@ function createColumnSubheader(paper) {
     const statusEl = document.createElement('span');
     statusEl.className = 'column-status-summary';
     const parts = [];
-    if (unstartedCount) parts.push(`<span class="status-dot-gray"></span>${unstartedCount}`);
-    if (overdueCount) parts.push(`<span class="status-dot-red"></span>${overdueCount}`);
-    if (needsReviewCount) parts.push(`<span class="status-dot-yellow"></span>${needsReviewCount}`);
-    if (upToDateCount) parts.push(`<span class="status-dot-green"></span>${upToDateCount}`);
+    if (unstartedCount) parts.push(`<span><span class="status-dot-gray"></span>${unstartedCount}</span>`);
+    if (overdueCount) parts.push(`<span><span class="status-dot-red"></span>${overdueCount}</span>`);
+    if (needsReviewCount) parts.push(`<span><span class="status-dot-yellow"></span>${needsReviewCount}</span>`);
+    if (upToDateCount) parts.push(`<span><span class="status-dot-green"></span>${upToDateCount}</span>`);
     statusEl.innerHTML = parts.join('') || '';
 
     const leftGroup = document.createElement('div');
@@ -252,7 +310,7 @@ function setupCardsDragDrop(cardsContainer) {
 
     cardsContainer.addEventListener('drop', (e) => {
         const dataStr = e.dataTransfer.getData('text/plain');
-        if (!dataStr || dataStr.startsWith('column:')) return;
+        if (!dataStr) return;
         e.preventDefault();
 
         const data = JSON.parse(dataStr);
@@ -286,41 +344,6 @@ function clearDragTargets(container) {
     });
 }
 
-function setupColumnDragDrop(container) {
-    container.addEventListener('dragover', (e) => {
-        if (!e.dataTransfer.types.includes('text/plain')) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        container.querySelectorAll('.board-column.drag-over').forEach(c => c.classList.remove('drag-over'));
-        const columns = [...container.querySelectorAll('.board-column')];
-        const draggedEl = columns.find(c => c.classList.contains('dragging'));
-        if (!draggedEl) return;
-        const afterEl = columns.find(c => {
-            if (c === draggedEl) return false;
-            const rect = c.getBoundingClientRect();
-            return e.clientX < rect.left + rect.width / 2;
-        });
-        if (afterEl) afterEl.classList.add('drag-over');
-    });
-
-    container.addEventListener('drop', (e) => {
-        const dataStr = e.dataTransfer.getData('text/plain');
-        if (!dataStr || !dataStr.startsWith('column:')) return;
-        e.preventDefault();
-        const columns = [...container.querySelectorAll('.board-column')];
-        const draggedEl = columns.find(c => c.classList.contains('dragging'));
-        const targetEl = columns.find(c => c.classList.contains('drag-over'));
-        if (draggedEl && targetEl && draggedEl !== targetEl) {
-            container.insertBefore(draggedEl, targetEl);
-        }
-        container.querySelectorAll('.board-column.drag-over').forEach(c => c.classList.remove('drag-over'));
-        const newOrder = [...container.querySelectorAll('.board-column')].map(c => parseInt(c.dataset.paperIndex));
-        setItems(newOrder.map(idx => getItems()[idx]));
-        saveToLocalStorage();
-        renderDashboard();
-    });
-}
-
 function createCardElement(section, pIdx, sIdx) {
     const card = document.createElement('div');
     card.className = 'kanban-card';
@@ -350,37 +373,35 @@ function createCardElement(section, pIdx, sIdx) {
     const isDeadline = section.name.toLowerCase().includes('deadline');
     const elapsed = calculateDaysElapsed(section.date_last_reviewed, isDeadline);
 
-    const headerRow = document.createElement('div');
-    headerRow.className = 'card-header-row';
+    const text = document.createElement('div');
+    text.className = 'card-text';
 
     const title = document.createElement('div');
     title.className = 'card-title';
     title.textContent = section.name;
+    title.title = section.name;
     enableInlineEdit(title, (newName) => {
         getItems()[pIdx].sections[sIdx].name = newName;
         saveToLocalStorage();
         renderDashboard();
     }, SECTION_SUGGESTIONS);
-    headerRow.appendChild(title);
-    card.appendChild(headerRow);
+    text.appendChild(title);
 
-    const footer = document.createElement('div');
-    footer.className = 'card-footer';
+    const details = document.createElement('div');
+    details.className = 'card-details';
+    details.appendChild(createCardDateArea(section, pIdx, sIdx));
 
     const badgeInfo = getCardBadgeInfo(section, urgency, isDeadline, elapsed);
     if (badgeInfo.text) {
         const badge = document.createElement('span');
         badge.className = `card-badge ${badgeInfo.className}`;
         badge.textContent = badgeInfo.text;
-        footer.appendChild(badge);
+        details.appendChild(badge);
     }
 
-    const dateArea = createCardDateArea(section, pIdx, sIdx);
-    footer.appendChild(dateArea);
-
-    const cardActions = createCardActions(pIdx, sIdx);
-    footer.appendChild(cardActions);
-    card.appendChild(footer);
+    text.appendChild(details);
+    card.appendChild(text);
+    card.appendChild(createCardActions(pIdx, sIdx));
 
     return card;
 }
@@ -406,19 +427,13 @@ function getCardBadgeInfo(section, urgency, isDeadline, elapsed) {
 }
 
 function createCardDateArea(section, pIdx, sIdx) {
-    const dateArea = document.createElement('div');
-    dateArea.className = 'card-date';
-    dateArea.style.cursor = 'pointer';
-    dateArea.innerHTML = formatDisplayDate(section.date_last_reviewed);
-    dateArea.addEventListener('click', (e) => {
-        e.stopPropagation();
-        showCustomDatePicker(dateArea, section.date_last_reviewed || getTodayString(), (val) => {
-            section.date_last_reviewed = val;
-            saveToLocalStorage();
-            renderDashboard();
-        });
+    const isDeadline = section.name.toLowerCase().includes('deadline');
+    return createDateButton(section.date_last_reviewed, isDeadline ? 'Set a date' : 'Never reviewed', (val) => {
+        section.date_last_reviewed = val;
+    }, {
+        title: isDeadline ? 'Change deadline' : 'Last reviewed (click to change)',
+        focusKey: `date-${pIdx}-${sIdx}`
     });
-    return dateArea;
 }
 
 function createCardActions(pIdx, sIdx) {
@@ -653,7 +668,7 @@ function saveCardEdits() {
 
 function savePaperEdits() {
     const name = document.getElementById('editPaperName').value.trim();
-    const deadline = document.getElementById('editPaperDeadlineDate').value || null;
+    const deadline = document.getElementById('editPaperDeadlineDate-value').value || null;
 
     if (editingPaperIndex === null) {
         getItems().push({
@@ -674,8 +689,12 @@ function savePaperEdits() {
 
 function addNewPaper() {
     editingPaperIndex = null;
+    const kind = state.mode === 'grants' ? 'Grant' : 'Paper';
+    document.getElementById('paperModalTitle').textContent = `New ${kind}`;
+    document.getElementById('paperNameLabel').textContent = `${kind} Name`;
     document.getElementById('editPaperName').value = '';
-    document.getElementById('editPaperDeadlineDate').value = '';
+    document.getElementById('paperDeadlineField').replaceChildren(
+        createDateField('editPaperDeadlineDate', 'deadline_date', null));
     document.getElementById('paperModal').showModal();
 }
 
@@ -751,11 +770,6 @@ function updateArchiveBadge() {
     if (archiveBadge) {
         const count = state.currentUser ? (getArchivedItems() || []).length : 0;
         archiveBadge.textContent = count > 0 ? count : '';
-    }
-    const deadlineBadge = document.getElementById('deadlineCount');
-    if (deadlineBadge) {
-        const count = state.currentUser ? getItems().filter(p => p.deadline_date).length : 0;
-        deadlineBadge.textContent = count > 0 ? count : '';
     }
 }
 

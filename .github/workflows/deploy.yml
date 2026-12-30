@@ -1,4 +1,4 @@
-name: Deploy Paper Tracker to GitHub Pages
+name: Deploy ChalkBoard to GitHub Pages
 
 on:
   push:

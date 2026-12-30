@@ -4,7 +4,7 @@
  * This file initializes Firebase (Auth & Firestore) and provides:
  * - Google Sign-In and Sign-Out via Firebase Authentication
  * - Auth state observation
- * - User-scoped Firestore read/write functions for the Paper Tracker app
+ * - User-scoped Firestore read/write functions for the ChalkBoard app
  */
 
 // ── Firebase Config ──────────────────────────────────────────────
@@ -80,137 +80,181 @@ function getCurrentAuthUser() {
 // ── Per-User Firestore Structure ─────────────────────────────────
 // Each user has their own private subcollection:
 // users/{userId}/tracker/{docKey}
-// docKey: "papers", "grants", "archivedPapers", "archivedGrants"
 // Each document stores: { items: [ ... ] }
 
 const USERS_COLLECTION = 'users';
 const TRACKER_SUBCOLLECTION = 'tracker';
 
-const DOC_KEYS = {
-    papers: 'papers',
-    grants: 'grants',
-    archivedPapers: 'archivedPapers',
-    archivedGrants: 'archivedGrants'
-};
+// Papers and grants move between the active and archived lists, so these
+// documents are always written together. Each other area is written on its own,
+// so a problem with one can never stop papers and grants from saving.
+const CORE_DOCS = ['papers', 'grants', 'archivedPapers', 'archivedGrants'];
+const AREA_DOCS = ['reviews', 'projects', 'courses', 'events', 'service'];
+const ALL_DOCS = [...CORE_DOCS, ...AREA_DOCS];
+
+function trackerCollection(userId) {
+    return db.collection(USERS_COLLECTION).doc(userId).collection(TRACKER_SUBCOLLECTION);
+}
 
 // ── Read from Firestore (scoped by userId) ────────────────────────
+// Returns { docs, failed }: docs[key] is the saved list, or null if that
+// document does not exist yet; failed lists the keys that could not be read,
+// and denied the ones among them that the security rules refused.
 async function loadAllFromFirestore(userId) {
     if (!firebaseReady || !db || !userId) {
         console.warn('[Firebase] Not ready or missing userId, skipping Firestore load');
-        return null;
+        return { docs: {}, failed: [...ALL_DOCS], denied: [] };
     }
 
-    try {
-        const results = {};
-        const userTrackerCol = db.collection(USERS_COLLECTION).doc(userId).collection(TRACKER_SUBCOLLECTION);
-
-        const promises = Object.entries(DOC_KEYS).map(async ([stateKey, docId]) => {
-            const docRef = userTrackerCol.doc(docId);
-            const docSnap = await docRef.get();
-            if (docSnap.exists) {
-                results[stateKey] = docSnap.data().items || [];
-            } else {
-                results[stateKey] = null; // Distinguish between empty list and doc not existing
-            }
-        });
-
-        await Promise.all(promises);
-
-        const hasAnyExistingDoc = Object.values(results).some(val => val !== null);
-        if (hasAnyExistingDoc) {
-            for (const key of Object.keys(DOC_KEYS)) {
-                if (results[key] === null) results[key] = [];
-            }
-            console.log('[Firebase] Loaded user data from Firestore for:', userId);
-            return results;
+    const docs = {};
+    const failed = [];
+    const denied = [];
+    await Promise.all(ALL_DOCS.map(async (key) => {
+        try {
+            const snap = await trackerCollection(userId).doc(key).get();
+            docs[key] = snap.exists ? (snap.data().items || []) : null;
+        } catch (e) {
+            console.error(`[Firebase] Failed to load "${key}":`, e);
+            failed.push(key);
+            if (e.code === 'permission-denied') denied.push(key);
         }
-
-        // New user with no cloud documents yet:
-        // Check if there is local legacy data on this machine to auto-migrate seamlessly
-        const legacyPapers = localStorage.getItem('paper_tracker_data');
-        const legacyGrants = localStorage.getItem('grant_tracker_data');
-        const legacyArchivedPapers = localStorage.getItem('paper_tracker_archive');
-        const legacyArchivedGrants = localStorage.getItem('grant_tracker_archive');
-
-        if (legacyPapers || legacyGrants) {
-            console.log('[Firebase] Migrating existing local data to new user account:', userId);
-            const initialData = {
-                papers: legacyPapers ? JSON.parse(legacyPapers) : [],
-                grants: legacyGrants ? JSON.parse(legacyGrants) : [],
-                archivedPapers: legacyArchivedPapers ? JSON.parse(legacyArchivedPapers) : [],
-                archivedGrants: legacyArchivedGrants ? JSON.parse(legacyArchivedGrants) : []
-            };
-            await _doFirestoreSave(initialData, userId);
-            return initialData;
-        }
-
-        console.log('[Firebase] New user with clean slate:', userId);
-        return {
-            papers: [],
-            grants: [],
-            archivedPapers: [],
-            archivedGrants: []
-        };
-    } catch (e) {
-        console.error('[Firebase] Failed to load from Firestore:', e);
-        return null;
-    }
+    }));
+    return { docs, failed, denied };
 }
 
 // ── Write to Firestore (debounced, scoped by userId) ──────────────
 let saveTimer = null;
+let saving = Promise.resolve();  // settles when every save so far has finished
+let saveFailed = false;
+let stopListening = [];
+let syncedJson = {};          // last content known to match the cloud, per document
+let blockedDocs = new Set();  // could not be loaded and no copy here, so must not be written
+let staleDocs = new Set();    // could not be loaded; showing this browser's copy
+let deniedDocs = new Set();   // refused by the security rules
 const SAVE_DEBOUNCE_MS = 1000;
+const SAVE_RETRY_MS = 15000;
 
-function saveAllToFirestore(stateData, userId) {
-    if (!firebaseReady || !db || !userId) {
-        console.warn('[Firebase] Not ready or missing userId, skipping Firestore save');
-        return;
-    }
-
-    if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-        _doFirestoreSave(stateData, userId);
-    }, SAVE_DEBOUNCE_MS);
+function resetSyncState() {
+    clearTimeout(saveTimer);
+    clearTimeout(arrivedTimer);
+    stopListening.forEach(stop => stop());
+    stopListening = [];
+    saveTimer = null;
+    saveFailed = false;
+    arrivedDocs = {};
+    syncedJson = {};
+    blockedDocs = new Set();
+    staleDocs = new Set();
+    deniedDocs = new Set();
 }
 
-async function _doFirestoreSave(stateData, userId) {
-    try {
-        const batch = db.batch();
-        const userRef = db.collection(USERS_COLLECTION).doc(userId);
-        const trackerCol = userRef.collection(TRACKER_SUBCOLLECTION);
+function hasUnsavedChanges(key) {
+    return !blockedDocs.has(key) && toJson(state[key]) !== (syncedJson[key] ?? '[]');
+}
 
-        // Update user profile info on parent document
-        const currentUser = auth && auth.currentUser;
-        if (currentUser) {
-            batch.set(userRef, {
-                email: currentUser.email || '',
-                displayName: currentUser.displayName || '',
-                photoURL: currentUser.photoURL || '',
-                lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
-            }, { merge: true });
+function scheduleSave(delay = SAVE_DEBOUNCE_MS) {
+    if (!firebaseReady || !db) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushPendingSave, delay);
+}
+
+// Write any waiting changes now, e.g. before signing out or leaving the page
+function flushPendingSave() {
+    if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        saving = saving.then(saveChanges);
+    }
+    return saving;
+}
+
+async function saveChanges() {
+    if (!state.currentUser || !state.loaded) return;
+    const { uid } = state.currentUser;
+
+    // Only write documents that changed since they were last loaded or saved
+    const writes = AREA_DOCS.filter(hasUnsavedChanges).map(key => [key]);
+    const core = CORE_DOCS.filter(hasUnsavedChanges);
+    if (core.length) writes.push(core);
+    if (!writes.length) return;
+
+    const sync = syncedJson;
+    let failed = false;
+    await Promise.all(writes.map(async (keys) => {
+        try {
+            await saveDocs(uid, keys);
+            if (sync === syncedJson) keys.forEach(key => deniedDocs.delete(key));
+        } catch (e) {
+            console.error(`[Firebase] Failed to save ${keys.join(', ')}:`, e);
+            if (sync !== syncedJson) return;
+            if (e.code === 'permission-denied') keys.forEach(key => deniedDocs.add(key));
+            else failed = true;
         }
+    }));
 
-        batch.set(
-            trackerCol.doc(DOC_KEYS.papers),
-            { items: stateData.papers || [] }
-        );
-        batch.set(
-            trackerCol.doc(DOC_KEYS.grants),
-            { items: stateData.grants || [] }
-        );
-        batch.set(
-            trackerCol.doc(DOC_KEYS.archivedPapers),
-            { items: stateData.archivedPapers || [] }
-        );
-        batch.set(
-            trackerCol.doc(DOC_KEYS.archivedGrants),
-            { items: stateData.archivedGrants || [] }
-        );
+    if (sync !== syncedJson) return; // signed out or switched user meanwhile
+    saveFailed = failed;
+    if (failed && !saveTimer) scheduleSave(SAVE_RETRY_MS);
+    updateSyncNotice();
+    if (!failed) saveUserProfile(uid);
+}
 
-        await batch.commit();
-        console.log('[Firebase] Saved all user data to Firestore for:', userId);
+// Writes the given documents together, unless one of them was changed elsewhere
+// since we last saw it. Those changes are taken in first, then saved with ours.
+async function saveDocs(uid, keys) {
+    const sync = syncedJson;
+    const json = {};
+    const base = {};
+    keys.forEach(key => {
+        json[key] = toJson(state[key]);
+        base[key] = sync[key];
+    });
+
+    const newer = await db.runTransaction(async (transaction) => {
+        const found = {};
+        for (const key of keys) {
+            const snap = await transaction.get(trackerCollection(uid).doc(key));
+            const items = snap.exists ? (snap.data().items || []) : null;
+            if (items && toJson(items) !== base[key]) found[key] = items;
+        }
+        if (Object.keys(found).length) return found;
+        keys.forEach(key => transaction.set(trackerCollection(uid).doc(key), { items: JSON.parse(json[key]) }));
+        return null;
+    });
+
+    if (sync !== syncedJson) return;
+    if (newer) {
+        receiveCloudDocs(newer); // also schedules the next save
+        return;
+    }
+    keys.forEach(key => { if (sync[key] === base[key]) sync[key] = json[key]; });
+    writeLocalCache(uid);
+}
+
+// ── Live updates ─────────────────────────────────────────────────
+// Passes on changes made in other open copies of the site as they happen
+function listenForChanges(uid) {
+    // Metadata changes tell us when a document is confirmed missing, not just unreachable
+    const options = { includeMetadataChanges: true };
+    stopListening = ALL_DOCS.filter(key => !deniedDocs.has(key)).map(key =>
+        trackerCollection(uid).doc(key).onSnapshot(options, (snap) => {
+            if (snap.exists) receiveCloudDocs({ [key]: snap.data().items || [] });
+            else if (!snap.metadata.fromCache) receiveCloudDocs({ [key]: null });
+        }, (e) => console.error(`[Firebase] Stopped receiving changes to "${key}":`, e)));
+}
+
+async function saveUserProfile(userId) {
+    const currentUser = auth && auth.currentUser;
+    if (!currentUser || currentUser.uid !== userId) return;
+    try {
+        await db.collection(USERS_COLLECTION).doc(userId).set({
+            email: currentUser.email || '',
+            displayName: currentUser.displayName || '',
+            photoURL: currentUser.photoURL || '',
+            lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
     } catch (e) {
-        console.error('[Firebase] Failed to save to Firestore:', e);
+        console.error('[Firebase] Failed to update the user profile:', e);
     }
 }
 
