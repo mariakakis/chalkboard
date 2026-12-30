@@ -13,7 +13,8 @@ const OVERVIEW_ROWS = [
     { key: 'projects', title: 'Projects' },
     { key: 'courses', title: 'Courses' },
     { key: 'events', title: 'Conference Events' },
-    { key: 'service', title: 'Departmental Service' }
+    { key: 'service', title: 'Departmental Service' },
+    { key: 'students', title: 'Students', hideCount: true } // their tasks; papers and projects have rows above
 ];
 
 // Columns as { unit, label, title, start, end }, where end is the day after the last one
@@ -117,7 +118,8 @@ function createOverviewRow(row, columns) {
     th.scope = 'row';
     const link = createEl('a', 'overview-row-title');
     link.href = `#${row.key}`;
-    link.append(createEl('span', '', row.title), createEl('span', 'overview-count', getOverviewCount(row.key)));
+    link.appendChild(createEl('span', '', row.title));
+    if (!row.hideCount) link.appendChild(createEl('span', 'overview-count', getOverviewCount(row.key)));
     th.appendChild(link);
     tr.appendChild(th);
 
