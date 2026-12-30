@@ -1,7 +1,6 @@
 let editingPaperIndex = null;
 
 const ICONS = {
-    menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="16" y2="6"></line><line x1="8" y1="10" x2="16" y2="10"></line><line x1="8" y1="14" x2="16" y2="14"></line><line x1="8" y1="18" x2="16" y2="18"></line></svg>',
     edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>',
     archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"></path><path d="M1 3h22v5H1z"></path><line x1="10" y1="12" x2="14" y2="12"></line></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
@@ -123,15 +122,15 @@ function renderPaperColumns(container) {
         const column = createColumnElement(paper, pIdx);
         container.appendChild(column);
     });
-    setupColumnDragDrop(container);
 }
 
 function createColumnElement(paper, pIdx) {
     const column = document.createElement('div');
     column.className = 'board-column';
-    column.dataset.paperIndex = pIdx;
 
-    column.appendChild(createColumnWithSubheader(paper, pIdx));
+    const header = createColumnWithSubheader(paper, pIdx);
+    makeColumnDraggable(column, header, pIdx);
+    column.appendChild(header);
 
     const cardsContainer = createCardsContainer(paper, pIdx);
     column.appendChild(cardsContainer);
@@ -173,9 +172,6 @@ function createColumnWithSubheader(paper, pIdx) {
     const archiveBtn = createArchivePaperButton(pIdx);
     headerActions.appendChild(archiveBtn);
 
-    const dragHandle = createDragHandle(pIdx);
-    headerActions.appendChild(dragHandle);
-
     headerTop.appendChild(title);
     headerTop.appendChild(headerActions);
     header.appendChild(headerTop);
@@ -214,31 +210,6 @@ function createArchivePaperButton(pIdx) {
         archivePaper(pIdx);
     });
     return btn;
-}
-
-function createDragHandle(pIdx) {
-    const handle = document.createElement('span');
-    handle.className = 'column-drag-handle';
-    handle.innerHTML = ICONS.menu;
-    handle.title = 'Drag to reorder';
-    handle.draggable = true;
-
-    handle.addEventListener('dragstart', (e) => {
-        e.stopPropagation();
-        const col = handle.closest('.board-column');
-        col.classList.add('dragging');
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', 'column:' + col.dataset.paperIndex);
-    });
-
-    handle.addEventListener('dragend', (e) => {
-        e.stopPropagation();
-        const col = handle.closest('.board-column');
-        if (col) col.classList.remove('dragging');
-        document.querySelectorAll('.board-column').forEach(c => c.classList.remove('drag-over'));
-    });
-
-    return handle;
 }
 
 function createColumnSubheader(paper) {
@@ -319,7 +290,7 @@ function setupCardsDragDrop(cardsContainer) {
 
     cardsContainer.addEventListener('drop', (e) => {
         const dataStr = e.dataTransfer.getData('text/plain');
-        if (!dataStr || dataStr.startsWith('column:')) return;
+        if (!dataStr) return;
         e.preventDefault();
 
         const data = JSON.parse(dataStr);
@@ -350,45 +321,6 @@ function clearDragTargets(container) {
         c.classList.remove('drag-target');
         c.style.boxShadow = '';
         c.style.background = '';
-    });
-}
-
-function setupColumnDragDrop(container) {
-    // The container outlives each render, so only attach these once
-    if (container.dataset.dragReady) return;
-    container.dataset.dragReady = 'true';
-
-    container.addEventListener('dragover', (e) => {
-        if (!e.dataTransfer.types.includes('text/plain')) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        container.querySelectorAll('.board-column.drag-over').forEach(c => c.classList.remove('drag-over'));
-        const columns = [...container.querySelectorAll('.board-column')];
-        const draggedEl = columns.find(c => c.classList.contains('dragging'));
-        if (!draggedEl) return;
-        const afterEl = columns.find(c => {
-            if (c === draggedEl) return false;
-            const rect = c.getBoundingClientRect();
-            return e.clientX < rect.left + rect.width / 2;
-        });
-        if (afterEl) afterEl.classList.add('drag-over');
-    });
-
-    container.addEventListener('drop', (e) => {
-        const dataStr = e.dataTransfer.getData('text/plain');
-        if (!dataStr || !dataStr.startsWith('column:')) return;
-        e.preventDefault();
-        const columns = [...container.querySelectorAll('.board-column')];
-        const draggedEl = columns.find(c => c.classList.contains('dragging'));
-        const targetEl = columns.find(c => c.classList.contains('drag-over'));
-        if (draggedEl && targetEl && draggedEl !== targetEl) {
-            container.insertBefore(draggedEl, targetEl);
-        }
-        container.querySelectorAll('.board-column.drag-over').forEach(c => c.classList.remove('drag-over'));
-        const newOrder = [...container.querySelectorAll('.board-column')].map(c => parseInt(c.dataset.paperIndex));
-        setItems(newOrder.map(idx => getItems()[idx]));
-        saveToLocalStorage();
-        renderDashboard();
     });
 }
 

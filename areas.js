@@ -122,6 +122,7 @@ function createGroupColumn(areaKey, group, gIdx) {
     const cards = createEl('div', 'column-cards');
     group.items.forEach((item, iIdx) => cards.appendChild(createItemCard(areaKey, group, item, gIdx, iIdx)));
     column.append(header, cards);
+    makeColumnDraggable(column, header, gIdx);
     return column;
 }
 
