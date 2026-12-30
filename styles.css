@@ -1532,6 +1532,31 @@ body.light-theme .hero-auth-btn:hover {
     font-weight: 700;
 }
 
+.undo-notice {
+    position: fixed;
+    bottom: 1.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    max-width: min(28rem, calc(100vw - 2rem));
+    padding: 0.6rem 0.6rem 0.6rem 1rem;
+    font-size: 0.88rem;
+    color: var(--text-primary);
+    background: var(--bg-popover-solid);
+    border: 1px solid var(--border-glow);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+}
+
+.undo-notice-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .sync-notice {
     padding: 0.7rem 1rem;
     font-size: 0.88rem;

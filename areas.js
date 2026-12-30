@@ -9,6 +9,7 @@
  * Reviews differ: the deadline belongs to the batch, along with your role in it.
  *   group: { ..., role: 'reviewer' | 'meta', deadline_date, find_reviewers_date }
  *   item (meta-reviewer only): { ..., reviewers_found_date, reviews_in_date }
+ * On the Projects and Students pages, items with a done_date are kept but not shown.
  * Projects, like papers, also have students: [ names ] (see students.js).
  * Students also have a photo.
  */
@@ -28,6 +29,9 @@ const META_STEPS = [
     { label: 'Reviews in', field: 'reviews_in_date' },
     { label: 'Meta-review done', field: 'done_date' }
 ];
+
+// Pages where an item disappears once it is done
+const HIDE_DONE_AREAS = ['projects', 'students'];
 
 function isMeta(group) {
     return group.role === 'meta';
@@ -131,7 +135,8 @@ function createGroupColumn(areaKey, group, gIdx) {
     if (icons) header.appendChild(icons);
 
     const cards = createEl('div', 'column-cards');
-    const itemCards = group.items.map((item, iIdx) => createItemCard(areaKey, group, item, gIdx, iIdx));
+    const itemCards = group.items.flatMap((item, iIdx) =>
+        item.done_date && HIDE_DONE_AREAS.includes(areaKey) ? [] : [createItemCard(areaKey, group, item, gIdx, iIdx)]);
     if (areaKey === 'students') renderStudentCards(cards, group, itemCards);
     else cards.append(...itemCards);
     column.append(header, cards);
@@ -175,12 +180,47 @@ function createEditButton(entry, focusKey, onClick) {
     return btn;
 }
 
-// A tick that stores today's date in the given field, or clears it
-function createTick(item, field, label, focusKey) {
-    const btn = createIconButton('tick-btn', ICONS.check, label, focusKey, () => {
-        item[field] = item[field] ? null : getTodayString();
+const UNDO_MS = 8000;
+let undoTimer = null;
+
+function dismissUndo() {
+    clearTimeout(undoTimer);
+    document.querySelectorAll('.undo-notice').forEach(el => el.remove());
+}
+
+// Completes an item that then disappears, with a few seconds to bring it back
+function completeAndHide(areaKey, group, item, gIdx) {
+    item.done_date = getTodayString();
+    saveAndRender();
+    // The tick that had the focus is gone
+    document.querySelector(`[data-focus-key="add-${gIdx}"]`).focus({ preventScroll: true });
+
+    dismissUndo();
+    const notice = createEl('div', 'undo-notice');
+    notice.setAttribute('role', 'status');
+    const btn = createEl('button', 'modal-btn secondary', 'Undo');
+    btn.type = 'button';
+    btn.addEventListener('click', () => {
+        dismissUndo();
+        // A change from another copy of the site may have replaced the item, so fall back to its name
+        const groups = state[areaKey];
+        const done = groups.flatMap(g => g.items).find(i => i === item)
+            || groups.filter(g => g.name === group.name).flatMap(g => g.items).find(i => i.name === item.name && i.done_date);
+        if (!done) return;
+        done.done_date = null;
         saveAndRender();
     });
+    notice.append(createEl('span', 'undo-notice-text', `Completed "${item.name}"`), btn);
+    document.body.appendChild(notice);
+    undoTimer = setTimeout(dismissUndo, UNDO_MS);
+}
+
+// A tick that stores today's date in the given field, or clears it, unless onClick is given
+function createTick(item, field, label, focusKey, onClick = () => {
+    item[field] = item[field] ? null : getTodayString();
+    saveAndRender();
+}) {
+    const btn = createIconButton('tick-btn', ICONS.check, label, focusKey, onClick);
     btn.setAttribute('aria-pressed', String(Boolean(item[field])));
     return btn;
 }
@@ -227,7 +267,9 @@ function createItemCard(areaKey, group, item, gIdx, iIdx) {
     if (details.children.length) text.appendChild(details);
 
     const actions = createEl('div', 'card-actions');
-    actions.append(createTick(item, 'done_date', `Done: ${item.name}`, `tick-${key}`), editBtn);
+    const tick = createTick(item, 'done_date', `Done: ${item.name}`, `tick-${key}`,
+        HIDE_DONE_AREAS.includes(areaKey) ? () => completeAndHide(areaKey, group, item, gIdx) : undefined);
+    actions.append(tick, editBtn);
     card.append(text, actions);
     return card;
 }

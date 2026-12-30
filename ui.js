@@ -66,7 +66,7 @@ function showLinkedEntry(container) {
     history.replaceState(null, '', `#${state.page}`); // positions change, so don't keep them
 
     const column = container.querySelectorAll('.board-column')[groupIndex];
-    const card = column && column.querySelectorAll('.kanban-card:not(.assigned-card)')[itemIndex];
+    const card = column && column.querySelector(`.kanban-card[data-index="${itemIndex}"]`);
     const el = card || column;
     if (!el) return;
     if (card) card.scrollIntoView({ block: 'center', inline: 'center' });
