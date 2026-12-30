@@ -1,7 +1,8 @@
 /*
  * Assigning students to papers and projects, and showing that work on the
  * Students page. A paper or project keeps the names in its students list, so a
- * name does not need a box on the Students page.
+ * name does not need a box on the Students page. A student's photo is kept with
+ * them as a small JPEG data URL.
  */
 
 function isSameName(a, b) {
@@ -49,11 +50,31 @@ function renameStudent(from, to) {
 
 // ── On the pages ─────────────────────────────────────────────────
 
-// The names under a paper or project title, or null if nobody is assigned
-function createStudentChips(entry) {
+// A round photo, or initials for anyone without one
+function createStudentIcon(name) {
+    const student = state.students.find(s => isSameName(s.name, name));
+    let icon;
+    if (student && student.photo) {
+        icon = createEl('img', 'student-icon');
+        icon.src = student.photo;
+        icon.alt = name;
+        icon.draggable = false;
+    } else {
+        const words = name.trim().split(/\s+/);
+        const letters = [words[0], ...(words.length > 1 ? [words[words.length - 1]] : [])].map(w => [...w][0] || '');
+        icon = createEl('span', 'student-icon', letters.join('').toUpperCase());
+        icon.setAttribute('role', 'img');
+        icon.setAttribute('aria-label', name);
+    }
+    icon.title = name;
+    return icon;
+}
+
+// The icons under a paper or project title, or null if nobody is assigned
+function createStudentIcons(entry) {
     if (!entry.students || !entry.students.length) return null;
-    const list = createEl('div', 'student-chips');
-    entry.students.forEach(name => list.appendChild(createEl('span', 'student-chip', name)));
+    const list = createEl('div', 'student-icons');
+    entry.students.forEach(name => list.appendChild(createStudentIcon(name)));
     return list;
 }
 
@@ -190,5 +211,73 @@ function createStudentsField(id, name, value) {
     render();
     menu.append(list, other);
     wrap.append(control, menu, input);
+    return wrap;
+}
+
+const PHOTO_SIZE = 128; // pixels, enough to stay sharp as an icon
+
+// Crop to a square and shrink, so the photo is a few KB and can be saved with the student
+async function shrinkPhoto(file) {
+    const image = await createImageBitmap(file);
+    const side = Math.min(image.width, image.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = PHOTO_SIZE;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, PHOTO_SIZE, PHOTO_SIZE);
+    context.imageSmoothingQuality = 'high';
+    // Faces sit above the middle of a tall photo
+    context.drawImage(image, (image.width - side) / 2, (image.height - side) / 4, side, side, 0, 0, PHOTO_SIZE, PHOTO_SIZE);
+    image.close();
+    return canvas.toDataURL('image/jpeg', 0.85);
+}
+
+// Choose or remove a photo. It is in a hidden input with the given name.
+function createPhotoField(id, name, value) {
+    const wrap = createEl('div', 'photo-field');
+    const input = createEl('input');
+    input.type = 'hidden';
+    input.name = name;
+    const file = createEl('input');
+    file.type = 'file';
+    file.accept = 'image/*';
+    file.hidden = true;
+    const preview = createEl('img', 'student-icon');
+    preview.alt = 'Current photo';
+    const choose = createEl('button', 'modal-btn secondary');
+    choose.type = 'button';
+    choose.id = id;
+    const remove = createEl('button', 'modal-btn secondary', 'Remove');
+    remove.type = 'button';
+    const error = createEl('p', 'photo-error');
+    error.setAttribute('role', 'alert');
+
+    const setValue = (photo) => {
+        input.value = photo || '';
+        preview.hidden = remove.hidden = !photo;
+        if (photo) preview.src = photo;
+        choose.textContent = photo ? 'Change photo' : 'Choose photo';
+        error.textContent = '';
+    };
+    setValue(value);
+
+    choose.addEventListener('click', () => file.click());
+    remove.addEventListener('click', () => {
+        setValue(null);
+        choose.focus();
+    });
+    file.addEventListener('change', async () => {
+        const [picked] = file.files;
+        file.value = ''; // so the same file can be chosen again
+        if (!picked) return;
+        try {
+            setValue(await shrinkPhoto(picked));
+        } catch (e) {
+            console.error('Could not read the photo:', e);
+            error.textContent = 'This photo could not be opened. Try a JPEG or PNG.';
+        }
+    });
+
+    wrap.append(preview, choose, remove, file, input, error);
     return wrap;
 }

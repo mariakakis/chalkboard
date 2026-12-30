@@ -197,8 +197,8 @@ function createColumnWithSubheader(paper, pIdx) {
 
     const subheader = createColumnSubheader(paper);
     header.appendChild(subheader);
-    const chips = state.mode === 'papers' && createStudentChips(paper);
-    if (chips) header.appendChild(chips);
+    const icons = state.mode === 'papers' && createStudentIcons(paper);
+    if (icons) header.appendChild(icons);
 
     return header;
 }

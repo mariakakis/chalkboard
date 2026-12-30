@@ -10,6 +10,7 @@
  *   group: { ..., role: 'reviewer' | 'meta', deadline_date, find_reviewers_date }
  *   item (meta-reviewer only): { ..., reviewers_found_date, reviews_in_date }
  * Projects, like papers, also have students: [ names ] (see students.js).
+ * Students also have a photo.
  */
 
 const AREAS = {
@@ -109,6 +110,7 @@ function createGroupColumn(areaKey, group, gIdx) {
     actions.appendChild(createIconButton('add-card-btn', ICONS.add, `Add ${area.item.toLowerCase()} to ${group.name}`,
         `add-${gIdx}`, () => openItemEditor(areaKey, gIdx, null)));
     actions.appendChild(createEditButton(group, `edit-${gIdx}`, () => openGroupEditor(areaKey, gIdx)));
+    if (areaKey === 'students') top.appendChild(createStudentIcon(group.name));
     top.append(title, actions);
     header.appendChild(top);
 
@@ -125,8 +127,8 @@ function createGroupColumn(areaKey, group, gIdx) {
         line.appendChild(createEl('span', 'card-date', text));
         header.appendChild(line);
     }
-    const chips = areaKey === 'projects' && createStudentChips(group);
-    if (chips) header.appendChild(chips);
+    const icons = areaKey === 'projects' && createStudentIcons(group);
+    if (icons) header.appendChild(icons);
 
     const cards = createEl('div', 'column-cards');
     const itemCards = group.items.map((item, iIdx) => createItemCard(areaKey, group, item, gIdx, iIdx));
@@ -256,7 +258,7 @@ function setupEntryModal() {
     });
 }
 
-// fields: [{ name, label, type: 'text' | 'date' | 'notes' | 'role' | 'students', value }]
+// fields: [{ name, label, type: 'text' | 'date' | 'notes' | 'role' | 'students' | 'photo', value }]
 function openEntryDialog(title, fields, onSave, onDelete) {
     entryDialog = { onSave, onDelete };
     document.getElementById('entryModalTitle').textContent = title;
@@ -275,6 +277,10 @@ function createField(field) {
     label.htmlFor = `entry-${field.name}`;
     if (field.type === 'date') {
         wrap.append(label, createDateField(`entry-${field.name}`, field.name, field.value));
+        return wrap;
+    }
+    if (field.type === 'photo') {
+        wrap.append(label, createPhotoField(`entry-${field.name}`, field.name, field.value));
         return wrap;
     }
     if (field.type === 'students') {
@@ -309,6 +315,9 @@ function openGroupEditor(areaKey, gIdx) {
             { name: 'find_reviewers_date', label: 'Deadline to find reviewers', type: 'date', value: group.find_reviewers_date },
             { name: 'deadline_date', label: 'Deadline', type: 'date', value: group.deadline_date }
         );
+    }
+    if (areaKey === 'students') {
+        fields.push({ name: 'photo', label: 'Photo (optional)', type: 'photo', value: group.photo });
     }
     if (areaKey === 'projects') {
         fields.push({ name: 'students', label: 'Students', type: 'students', value: group.students });
