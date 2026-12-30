@@ -578,6 +578,7 @@ function openPaperEditor(pIdx) {
     const paper = isNew ? { name: '', sections: [] } : getItems()[pIdx];
     const fields = [
         { name: 'name', label: `${kind} name`, type: 'text', value: paper.name },
+        { name: 'venue', label: 'Venue (optional)', type: 'text', value: paper.venue },
         { name: 'deadline_date', label: 'Submission deadline', type: 'date', value: paper.deadline_date }
     ];
     if (kind === 'Paper') fields.push({ name: 'students', label: 'Students', type: 'students', value: paper.students });
