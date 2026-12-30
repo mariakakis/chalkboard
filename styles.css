@@ -1513,6 +1513,7 @@ body.light-theme .hero-auth-btn:hover {
 }
 
 .page-toolbar {
+    margin-block: -0.6rem;
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
@@ -1681,6 +1682,58 @@ button:focus-visible {
     font-size: 0.75rem;
     line-height: 1.25;
     text-align: center;
+}
+
+/* Papers and Grants: one line per section, so long papers fit on screen */
+.compact-board .column-header {
+    padding-top: 0.6rem;
+    gap: 0.15rem;
+}
+
+.compact-board .column-subheader {
+    padding-bottom: 0.45rem;
+}
+
+.compact-board .column-cards {
+    padding: 0.75rem;
+    gap: 0.5rem;
+}
+
+.compact-board .kanban-card {
+    padding: 0.4rem 0.7rem;
+}
+
+.compact-board .card-text {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.compact-board .card-text .card-title {
+    flex: 1;
+    font-size: 0.87rem;
+    white-space: nowrap;
+}
+
+.compact-board .card-details {
+    flex-direction: row-reverse;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    gap: 0.4rem;
+}
+
+.compact-board .card-text .card-date {
+    font-size: 0.75rem;
+}
+
+.compact-board .card-action-btn {
+    width: 24px;
+    height: 24px;
+}
+
+.compact-board .card-action-btn svg {
+    width: 13px;
+    height: 13px;
 }
 
 /* ── Overview ────────────────────────────────────────────────────── */

@@ -35,6 +35,7 @@ function renderDashboard() {
 
     container.innerHTML = '';
     container.className = state.page === 'overview' ? 'overview-layout' : 'board-grid paper-columns-layout';
+    if (state.page === 'papers' || state.page === 'grants') container.classList.add('compact-board');
     updateArchiveBadge();
     if (!state.currentUser) return;
 
@@ -435,6 +436,7 @@ function createCardElement(section, pIdx, sIdx) {
     const title = document.createElement('div');
     title.className = 'card-title';
     title.textContent = section.name;
+    title.title = section.name;
     enableInlineEdit(title, (newName) => {
         getItems()[pIdx].sections[sIdx].name = newName;
         saveToLocalStorage();
@@ -487,8 +489,9 @@ function createCardDateArea(section, pIdx, sIdx) {
     dateArea.style.cursor = 'pointer';
     const isDeadline = section.name.toLowerCase().includes('deadline');
     dateArea.textContent = section.date_last_reviewed
-        ? (isDeadline ? '' : 'Reviewed ') + formatShortDate(section.date_last_reviewed)
+        ? formatShortDate(section.date_last_reviewed)
         : (isDeadline ? 'Set a date' : 'Never reviewed');
+    dateArea.title = isDeadline ? 'Change deadline' : 'Last reviewed (click to change)';
     dateArea.addEventListener('click', (e) => {
         e.stopPropagation();
         showCustomDatePicker(dateArea, section.date_last_reviewed || getTodayString(), (val) => {
