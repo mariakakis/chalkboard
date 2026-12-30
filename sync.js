@@ -78,8 +78,8 @@ let arrivedTimer = null;
 
 // Dialogs and drags refer to the entries on screen, so nothing is swapped under them
 function isEditing() {
-    return Boolean(columnDrag) || Boolean(document.querySelector(
-        'dialog[open], .note-editor-overlay, .date-picker-popup, .inline-edit-input, .kanban-card.dragging'));
+    return Boolean(activeDrag) || Boolean(document.querySelector(
+        'dialog[open], .note-editor-overlay, .date-picker-popup, .inline-edit-input'));
 }
 
 // docs[key] is the list now in the cloud, or null if that document does not exist

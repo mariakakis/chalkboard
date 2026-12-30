@@ -279,9 +279,6 @@ function createColumnSubheader(paper) {
 function createCardsContainer(paper, pIdx) {
     const cardsContainer = document.createElement('div');
     cardsContainer.className = 'column-cards';
-    cardsContainer.dataset.paperIndex = pIdx;
-
-    setupCardsDragDrop(cardsContainer);
 
     paper.sections.forEach((section, sIdx) => {
         const cardEl = createCardElement(section, pIdx, sIdx);
@@ -291,85 +288,10 @@ function createCardsContainer(paper, pIdx) {
     return cardsContainer;
 }
 
-function setupCardsDragDrop(cardsContainer) {
-    cardsContainer.addEventListener('dragover', (e) => {
-        if (!e.dataTransfer.types.includes('text/plain')) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        clearDragTargets(cardsContainer);
-
-        const cards = [...cardsContainer.querySelectorAll('.kanban-card:not(.dragging)')];
-        const afterCard = cards.find(card => {
-            const box = card.getBoundingClientRect();
-            return e.clientY < box.top + box.height / 2;
-        });
-        if (afterCard) {
-            afterCard.classList.add('drag-target');
-            afterCard.style.boxShadow = 'inset 0 3px 0 0 #818cf8, 0 0 0 2px rgba(129,140,248,0.3)';
-            afterCard.style.background = 'rgba(129,140,248,0.12)';
-        }
-    });
-
-    cardsContainer.addEventListener('drop', (e) => {
-        const dataStr = e.dataTransfer.getData('text/plain');
-        if (!dataStr) return;
-        e.preventDefault();
-
-        const data = JSON.parse(dataStr);
-        const sourcePaperIdx = parseInt(data.paperIndex);
-        const sourceSectionIdx = parseInt(data.sectionIndex);
-        const targetPaperIdx = parseInt(cardsContainer.dataset.paperIndex);
-        if (sourcePaperIdx !== targetPaperIdx) return;
-
-        const targetCard = cardsContainer.querySelector('.kanban-card.drag-target');
-        clearDragTargets(cardsContainer);
-
-        const movingSection = getItems()[sourcePaperIdx].sections.splice(sourceSectionIdx, 1)[0];
-
-        if (targetCard) {
-            const cards = [...cardsContainer.querySelectorAll('.kanban-card:not(.dragging)')];
-            const targetIdx = cards.indexOf(targetCard);
-            getItems()[sourcePaperIdx].sections.splice(targetIdx, 0, movingSection);
-        } else {
-            getItems()[sourcePaperIdx].sections.push(movingSection);
-        }
-        saveToLocalStorage();
-        renderDashboard();
-    });
-}
-
-function clearDragTargets(container) {
-    container.querySelectorAll('.kanban-card.drag-target').forEach(c => {
-        c.classList.remove('drag-target');
-        c.style.boxShadow = '';
-        c.style.background = '';
-    });
-}
-
 function createCardElement(section, pIdx, sIdx) {
     const card = document.createElement('div');
     card.className = 'kanban-card';
-    card.draggable = true;
-    card.dataset.paperIndex = pIdx;
-    card.dataset.sectionIndex = sIdx;
-
-    card.addEventListener('dragstart', (e) => {
-        card.classList.add('dragging');
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', JSON.stringify({
-            paperIndex: card.dataset.paperIndex,
-            sectionIndex: card.dataset.sectionIndex
-        }));
-    });
-
-    card.addEventListener('dragend', () => {
-        card.classList.remove('dragging');
-        document.querySelectorAll('.kanban-card.drag-target').forEach(c => {
-            c.classList.remove('drag-target');
-            c.style.boxShadow = '';
-            c.style.background = '';
-        });
-    });
+    makeCardDraggable(card, sIdx, getItems()[pIdx], 'sections');
 
     const urgency = getSectionUrgency(section);
     const isDeadline = section.name.toLowerCase().includes('deadline');
