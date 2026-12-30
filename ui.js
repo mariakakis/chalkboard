@@ -81,7 +81,7 @@ function renderHeader() {
     const page = PAGES.find(p => p.key === state.page);
     const signedIn = Boolean(state.currentUser);
     document.getElementById('pageTitle').textContent = page.title;
-    document.title = signedIn && state.page !== 'overview' ? `${page.title} · ChalkBoard` : 'ChalkBoard';
+    document.title = signedIn && state.page !== 'overview' ? `ChalkBoard · ${page.title}` : 'ChalkBoard';
     document.getElementById('todayLabel').textContent =
         new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
