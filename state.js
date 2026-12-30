@@ -8,6 +8,7 @@ let state = {
     courses: [],
     events: [],
     service: [],
+    students: [],
     theme: 'dark',
     page: 'overview',
     linkedEntry: null, // [group, item] to show after following a link from the overview
@@ -26,7 +27,8 @@ const LOCAL_KEYS = {
     projects: 'projects_tracker_data',
     courses: 'courses_tracker_data',
     events: 'events_tracker_data',
-    service: 'service_tracker_data'
+    service: 'service_tracker_data',
+    students: 'students_tracker_data'
 };
 
 let editingCard = {

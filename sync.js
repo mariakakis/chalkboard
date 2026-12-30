@@ -23,7 +23,7 @@ function isSame(a, b) {
 function indexByName(list) {
     const counts = {};
     return new Map(list.map(entry => {
-        const name = entry.name || '';
+        const name = typeof entry === 'string' ? entry : entry.name || '';
         counts[name] = (counts[name] || 0) + 1;
         return [`${counts[name]}:${name}`, entry];
     }));

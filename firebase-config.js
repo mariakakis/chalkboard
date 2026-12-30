@@ -89,7 +89,7 @@ const TRACKER_SUBCOLLECTION = 'tracker';
 // documents are always written together. Each other area is written on its own,
 // so a problem with one can never stop papers and grants from saving.
 const CORE_DOCS = ['papers', 'grants', 'archivedPapers', 'archivedGrants'];
-const AREA_DOCS = ['reviews', 'projects', 'courses', 'events', 'service'];
+const AREA_DOCS = ['reviews', 'projects', 'courses', 'events', 'service', 'students'];
 const ALL_DOCS = [...CORE_DOCS, ...AREA_DOCS];
 
 function trackerCollection(userId) {
