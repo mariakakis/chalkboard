@@ -2085,6 +2085,21 @@ button.student-chip:hover {
     color: var(--text-primary);
 }
 
+.overview-block .student-icon {
+    width: 22px;
+    height: 22px;
+    font-size: 0.58rem;
+}
+
+.overview-block strong .student-icon {
+    margin-right: 0.35rem;
+    vertical-align: middle;
+}
+
+.overview-block .student-icons {
+    padding: 0.3rem 0 0;
+}
+
 .overview-block-date {
     display: block;
     font-weight: 600;
